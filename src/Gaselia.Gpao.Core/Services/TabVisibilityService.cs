@@ -73,13 +73,13 @@ namespace Gaselia.Gpao.Core.Services
                     config.RequiredFieldIds.Add("U_GAS_SI_CUVE");
                     config.RequiredFieldIds.Add("U_GAS_SI_LOT");
                     config.RequiredFieldIds.Add("U_GAS_SI_TYPE");
-                    config.RequiredFieldIds.Add("U_GAS_SI_BRIX_SIMP");
-                    config.RequiredFieldIds.Add("U_GAS_SI_BRIX_FINI");
+                    config.RequiredFieldIds.Add("U_GAS_SI_BRIX_S");
+                    config.RequiredFieldIds.Add("U_GAS_SI_BRIX_F");
                     config.RequiredFieldIds.Add("U_GAS_SI_PH");
                     config.RequiredFieldIds.Add("U_GAS_SI_TEMP_DIS");
                     config.RequiredFieldIds.Add("U_GAS_SI_TPS_DIS");
-                    config.RequiredFieldIds.Add("U_GAS_SI_VOL_FINI");
-                    config.RequiredFieldIds.Add("U_GAS_SI_VOL_TRAN");
+                    config.RequiredFieldIds.Add("U_GAS_SI_VOL_FIN");
+                    config.RequiredFieldIds.Add("U_GAS_SI_VOL_TR");
                     break;
             }
 

@@ -9,18 +9,33 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Gaselia.Gpao.Core\Gaselia.Gpao.Core.csproj" />
   </ItemGroup>
 
-  <!-- Références COM SAP Business One SDK (UI API & DI API) - disponibles sur le poste/serveur SAP B1 -->
+  <!-- Références COM SAP Business One 10.0 (UI API & DI API) -->
   <ItemGroup>
-    <Reference Include="SAPbouiCOM">
-      <HintPath>$(ProgramFiles)\SAP\SAP Business One SDK\Lib\SAPbouiCOM.dll</HintPath>
-      <EmbedInteropTypes>False</EmbedInteropTypes>
-    </Reference>
-    <Reference Include="SAPbobsCOM">
-      <HintPath>$(ProgramFiles)\SAP\SAP Business One SDK\Lib\SAPbobsCOM.dll</HintPath>
-      <EmbedInteropTypes>False</EmbedInteropTypes>
-    </Reference>
+    <COMReference Include="SAPbouiCOM">
+      <WrapperTool>tlbimp</WrapperTool>
+      <VersionMinor>0</VersionMinor>
+      <VersionMajor>10</VersionMajor>
+      <Guid>6048236a-956d-498d-a6f1-9c81c13ab6e8</Guid>
+      <Lcid>0</Lcid>
+      <Isolated>false</Isolated>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+    </COMReference>
+    <COMReference Include="SAPbobsCOM">
+      <WrapperTool>tlbimp</WrapperTool>
+      <VersionMinor>0</VersionMinor>
+      <VersionMajor>10</VersionMajor>
+      <Guid>fc8030be-f5d2-4b8e-8f92-44228fe30100</Guid>
+      <Lcid>0</Lcid>
+      <Isolated>false</Isolated>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+    </COMReference>
   </ItemGroup>
 </Project>

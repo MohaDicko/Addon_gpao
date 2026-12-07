@@ -19,13 +19,13 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
 
         public void EnsureSchemaExists()
         {
-            // 1. Tables utilisateurs (UDT) — TableDescription max 30 car. dans SAP B1
-            CreateTable("GAS_LIGNE_PROD", "GPAO - Lignes production", BoUTBTableType.bott_NoObject);
-            CreateTable("GAS_LIGNE_OP", "GPAO - Horaires Ligne OP", BoUTBTableType.bott_NoObjectAutoIncrement);
-            CreateTable("GAS_INTERF_CAT", "GPAO - Catégories arrêts", BoUTBTableType.bott_NoObject);
-            CreateTable("GAS_MACHINE", "GPAO - Machines", BoUTBTableType.bott_NoObject);
-            CreateTable("GAS_SP_INTERF", "GPAO - Interférences prod", BoUTBTableType.bott_NoObjectAutoIncrement);
-            CreateTable("GAS_SP_SIROP_MP", "GPAO - MP Siroperie", BoUTBTableType.bott_NoObjectAutoIncrement);
+            // 1. Tables utilisateurs (UDT)
+            CreateTable("GAS_LIGNE_PROD", "GPAO - Lignes de production", BoUTBTableType.bott_NoObject);
+            CreateTable("GAS_LIGNE_OP", "GPAO - Horaires quarts (Ligne OP)", BoUTBTableType.bott_NoObjectAutoIncrement);
+            CreateTable("GAS_INTERF_CAT", "GPAO - Catégories interférences", BoUTBTableType.bott_NoObject);
+            CreateTable("GAS_MACHINE", "GPAO - Référentiel machines", BoUTBTableType.bott_NoObject);
+            CreateTable("GAS_SP_INTERF", "GPAO - Interférences production", BoUTBTableType.bott_NoObjectAutoIncrement);
+            CreateTable("GAS_SP_SIROP_MP", "GPAO - MP Siroperie traçabilité", BoUTBTableType.bott_NoObjectAutoIncrement);
 
             // 2. Champs UDT @GAS_LIGNE_PROD (RG-SP-19)
             CreateField("@GAS_LIGNE_PROD", "UNIT_TYPE", "Unité de production", BoFieldTypes.db_Alpha, 20);
@@ -52,6 +52,17 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("@GAS_SP_INTERF", "DUREE_MIN", "Durée (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("@GAS_SP_INTERF", "NUM_GMAO", "N° d'appel GMAO", BoFieldTypes.db_Alpha, 30);
 
+            // 4b. Champs UDT @GAS_SP_SIROP_MP (Matières premières Siroperie - Slide 5)
+            CreateField("@GAS_SP_SIROP_MP", "OIGN_ENTRY", "DocEntry Entrée stock", BoFieldTypes.db_Numeric, 11);
+            CreateField("@GAS_SP_SIROP_MP", "LINE_NUM", "N° Ligne", BoFieldTypes.db_Numeric, 5);
+            CreateField("@GAS_SP_SIROP_MP", "ITEM_CODE", "Code Article MP", BoFieldTypes.db_Alpha, 50);
+            CreateField("@GAS_SP_SIROP_MP", "ITEM_NAME", "Désignation MP", BoFieldTypes.db_Alpha, 100);
+            CreateField("@GAS_SP_SIROP_MP", "PLANNED_QTY", "Qté nomenclature", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("@GAS_SP_SIROP_MP", "ACTUAL_QTY", "Qté réelle consommée", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("@GAS_SP_SIROP_MP", "UOM", "Unité", BoFieldTypes.db_Alpha, 20);
+            CreateField("@GAS_SP_SIROP_MP", "LOT_REF", "Référence lot MP", BoFieldTypes.db_Alpha, 50);
+            CreateField("@GAS_SP_SIROP_MP", "EXP_DATE", "Date péremption", BoFieldTypes.db_Date, 0);
+
             // 5. Champs sur OITM (Articles - RG-SP-19)
             CreateField("OITM", "GAS_BTLE_PK", "Bouteilles par pack", BoFieldTypes.db_Numeric, 10);
             CreateField("OITM", "GAS_PK_PAL", "Packs par palette", BoFieldTypes.db_Numeric, 10);
@@ -59,7 +70,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OITM", "GAS_PARFUM", "Parfum", BoFieldTypes.db_Alpha, 50);
             CreateField("OITM", "GAS_CONT_ML", "Contenu net (ml)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OITM", "GAS_GRAMMAGE", "Grammage préforme (g)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
-            CreateField("OITM", "GAS_TYPE_COMP", "Type comp (PREF/BOUCHON)", BoFieldTypes.db_Alpha, 20);
+            CreateField("OITM", "GAS_TYPE_COMP", "Type composant (PREFORME/BOUCHON)", BoFieldTypes.db_Alpha, 20);
             CreateField("OITM", "GAS_BRIX_MIN", "Brix min tolérance", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OITM", "GAS_BRIX_MAX", "Brix max tolérance", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
 
@@ -67,7 +78,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OWOR", "GAS_LIGNE", "Ligne de production", BoFieldTypes.db_Alpha, 30);
             CreateField("OWOR", "GAS_H_OUV", "Heure d'ouverture (HH:mm)", BoFieldTypes.db_Alpha, 5);
             CreateField("OWOR", "GAS_H_FIN", "Heure de fin (HH:mm)", BoFieldTypes.db_Alpha, 5);
-            CreateField("OWOR", "GAS_QUART", "Quart (1=M, 2=AM, 3=N)", BoFieldTypes.db_Numeric, 2);
+            CreateField("OWOR", "GAS_QUART", "Quart (1=Matin, 2=AM, 3=Nuit)", BoFieldTypes.db_Numeric, 2);
 
             // 7. Champs sur OIGN (Entrée en stock des produits fabriqués — Socle commun + Unités + TRS/TRG)
             CreateOignFields();
@@ -92,8 +103,8 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OIGN", "GAS_PREF_CONSO", "Préforme conso. compteur", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_BTLE_SOUT", "Bouteille soutirée", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_BLOCAGE_PK", "Blocage Produit (Pack)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
-            CreateField("OIGN", "GAS_TOT_CONF_PK", "Total Conforme BDL (Pack)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
-            CreateField("OIGN", "GAS_ECART_PK", "Écart conditionnement (Pk)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TOT_CONF_PK", "Total Conforme Bout de Ligne (Pack)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_ECART_PK", "Écart de conditionnement (Pack)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
 
             // CO2 (RG-SP-12/13)
             CreateField("OIGN", "GAS_CO2_QTE_DEB", "CO2 Qté début production", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
@@ -103,7 +114,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OIGN", "GAS_CO2_CYCLE", "CO2 Cycle de production", BoFieldTypes.db_Alpha, 50);
 
             // Plasturgie (RG-SP-13/14)
-            CreateField("OIGN", "GAS_PL_TYPE", "Plasturgie Type (Bouch/Pref)", BoFieldTypes.db_Alpha, 20);
+            CreateField("OIGN", "GAS_PL_TYPE", "Plasturgie Type (Bouchon/Préforme)", BoFieldTypes.db_Alpha, 20);
             CreateField("OIGN", "GAS_PL_COULEUR", "Plasturgie Couleur", BoFieldTypes.db_Alpha, 30);
             CreateField("OIGN", "GAS_PL_GRAMMAGE", "Plasturgie Grammage", BoFieldTypes.db_Alpha, 20);
             CreateField("OIGN", "GAS_PL_LOT_MAT", "Plasturgie N° lot matière", BoFieldTypes.db_Alpha, 50);
@@ -122,32 +133,75 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OIGN", "GAS_PL_TRIE_KG", "Plasturgie Produit trié (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_PL_SILO_KG", "Plasturgie Qté silo (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
 
-            // BG — Boissons Gazeuses (RG-SP-15)
+            // BG — Boissons Gazeuses (RG-SP-15 / Slide 4)
+            CreateField("OIGN", "GAS_BG_LIGNE", "BG Ligne", BoFieldTypes.db_Alpha, 30);
+            CreateField("OIGN", "GAS_BG_JOUR", "BG Jour", BoFieldTypes.db_Alpha, 20);
             CreateField("OIGN", "GAS_BG_CODE_PRD", "BG Code Production", BoFieldTypes.db_Alpha, 30);
+            CreateField("OIGN", "GAS_BG_PRODUIT", "BG Produit", BoFieldTypes.db_Alpha, 100);
+            CreateField("OIGN", "GAS_BG_FORMAT", "BG Format", BoFieldTypes.db_Alpha, 30);
+            CreateField("OIGN", "GAS_BG_PREF_TYP", "BG Type de préforme", BoFieldTypes.db_Alpha, 50);
+            CreateField("OIGN", "GAS_BG_BOUC_TYP", "BG Type de bouchon", BoFieldTypes.db_Alpha, 50);
             CreateField("OIGN", "GAS_BG_LOT", "BG N° de Lot", BoFieldTypes.db_Alpha, 30);
+            CreateField("OIGN", "GAS_BG_CADENCE", "BG Cadence (btle/h)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_VANNES", "BG Nombre de vannes", BoFieldTypes.db_Numeric, 10);
+            CreateField("OIGN", "GAS_BG_MOULES", "BG Nombre de moules", BoFieldTypes.db_Numeric, 10);
+            CreateField("OIGN", "GAS_BG_CONT_ML", "BG Contenu net (ml)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_BG_PALETTES", "BG Total Palette", BoFieldTypes.db_Numeric, 10);
             CreateField("OIGN", "GAS_BG_VRAC", "BG Pack vrac", BoFieldTypes.db_Numeric, 10);
             CreateField("OIGN", "GAS_BG_LABO", "BG Échantillon Labo (Btle)", BoFieldTypes.db_Numeric, 10);
             CreateField("OIGN", "GAS_BG_REBUT", "BG Rebut production (Btle)", BoFieldTypes.db_Numeric, 10);
             CreateField("OIGN", "GAS_BG_TOT_PK", "BG Total Pack", BoFieldTypes.db_Numeric, 11);
+            CreateField("OIGN", "GAS_BG_PREF_CONSO", "BG Préforme consommée (u)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_BOUC_CONSO", "BG Bouchon consommé (u)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_ETIQ_CONSO", "BG Étiquette consommée (u)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_BOIS_L", "BG Boisson soutirée (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_CO2_KG", "BG CO2 consommé (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_FILM_RET", "BG Film rétractable (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_FILM_ETI", "BG Film étirable (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_COLLE_U", "BG Colle consommée (u)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_DEC_PREF", "BG Déchet Préformes (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_DEC_BVID", "BG Déchet Bouteilles vides (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_BG_DEC_BOUC", "BG Déchet Bouchons (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
 
-            // Siroperie (RG-SP-16)
+            // Siroperie (RG-SP-16 / Slide 5)
             CreateField("OIGN", "GAS_SI_CUVE", "Siroperie N° de cuve", BoFieldTypes.db_Alpha, 20);
             CreateField("OIGN", "GAS_SI_LOT", "Siroperie N° de lot sirop", BoFieldTypes.db_Alpha, 30);
+            CreateField("OIGN", "GAS_SI_PRODUIT", "Siroperie Produit", BoFieldTypes.db_Alpha, 100);
             CreateField("OIGN", "GAS_SI_TYPE", "Siroperie Type sirop", BoFieldTypes.db_Alpha, 20);
+            CreateField("OIGN", "GAS_SI_EQUIPE", "Siroperie Équipe fabrication", BoFieldTypes.db_Alpha, 30);
+            CreateField("OIGN", "GAS_SI_QUART", "Siroperie Quart fabrication", BoFieldTypes.db_Numeric, 2);
             CreateField("OIGN", "GAS_SI_TECH", "Siroperie Technicien", BoFieldTypes.db_Alpha, 60);
+            CreateField("OIGN", "GAS_SI_NB_UNIT", "Siroperie Nb unités fabriquées", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_H_FAB_D", "Siroperie Début fabrication", BoFieldTypes.db_Alpha, 5);
+            CreateField("OIGN", "GAS_SI_H_FAB_F", "Siroperie Fin fabrication", BoFieldTypes.db_Alpha, 5);
+            CreateField("OIGN", "GAS_SI_H_PAS_D", "Siroperie Début pasteurisation", BoFieldTypes.db_Alpha, 5);
+            CreateField("OIGN", "GAS_SI_H_PAS_F", "Siroperie Fin pasteurisation", BoFieldTypes.db_Alpha, 5);
+            CreateField("OIGN", "GAS_SI_H_MEL_D", "Siroperie Début mélange", BoFieldTypes.db_Alpha, 5);
+            CreateField("OIGN", "GAS_SI_H_MEL_F", "Siroperie Fin mélange", BoFieldTypes.db_Alpha, 5);
+            CreateField("OIGN", "GAS_SI_SUCRE", "Siroperie Sucre consommé (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_EAU_TR", "Siroperie Eau traitée (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_CONC", "Siroperie Concentré/Arôme (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_ACID", "Siroperie Acidifiant (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_CONS", "Siroperie Conservateur (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_COLOR", "Siroperie Colorant (Kg)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_SI_BRIX_S", "Siroperie Brix sirop simple", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_SI_BRIX_F", "Siroperie Brix sirop fini", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_SI_PH", "Siroperie pH sirop fini", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_TEMP_DIS", "Siroperie Temp. dissolution (°C)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_TPS_DIS", "Siroperie Temps dissolution (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_SI_DENSITE", "Siroperie Densité (kg/L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
-            CreateField("OIGN", "GAS_SI_VOL_FIN", "Sirop Volume fini (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
-            CreateField("OIGN", "GAS_SI_VOL_TR", "Sirop Volume transféré (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_VOL_SIMP", "Siroperie Volume sirop simple (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_VOL_DIL", "Siroperie Eau dilution (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_VOL_FIN", "Siroperie Volume fini (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_VOL_TR", "Siroperie Volume transféré (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_VOL_RES", "Siroperie Volume résiduel cuve (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_PERTES", "Siroperie Pertes et purges (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
 
             // Indicateurs TRS / TRG / Temps (RG-SP-18)
             CreateField("OIGN", "GAS_TPS_OUV", "Temps d'ouverture TO (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_TPS_ARR", "Temps d'arrêt total (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_TPS_UTILE", "Temps utile (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
-            CreateField("OIGN", "GAS_PERTE_VIT", "Perte opératoire (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_PERTE_VIT", "Perte opératoire / vitesse (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_TRS", "TRS (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
             CreateField("OIGN", "GAS_TRG", "TRG (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
             CreateField("OIGN", "GAS_DEBIT_BON", "Débit bon global (u/h)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);

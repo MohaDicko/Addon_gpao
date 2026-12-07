@@ -210,6 +210,90 @@ ORDER BY T1.""ChildNum""";
             return lines;
         }
 
+        public List<InterferenceRow> GetInterferencesByOign(int oignDocEntry)
+        {
+            string sql = $@"
+SELECT
+    ""U_LINE_NUM"",
+    ""U_MACHINE"",
+    ""U_HEURE_DEB"",
+    ""U_HEURE_FIN"",
+    ""U_CATEGORIE"",
+    ""U_LIBELLE"",
+    ""U_NUM_GMAO""
+FROM ""@GAS_SP_INTERF""
+WHERE ""U_OIGN_ENTRY"" = {oignDocEntry}
+ORDER BY ""U_LINE_NUM""";
+
+            var rows = new List<InterferenceRow>();
+            foreach (var r in _executor.Query(sql))
+            {
+                rows.Add(new InterferenceRow
+                {
+                    LineNum = ToInt(r["U_LINE_NUM"]),
+                    Machine = Convert.ToString(r["U_MACHINE"]) ?? string.Empty,
+                    StartTime = ToNullableTime(r["U_HEURE_DEB"]) ?? TimeSpan.Zero,
+                    EndTime = ToNullableTime(r["U_HEURE_FIN"]) ?? TimeSpan.Zero,
+                    Category = ParseInterferenceCategory(Convert.ToString(r["U_CATEGORIE"])),
+                    Label = Convert.ToString(r["U_LIBELLE"]) ?? string.Empty,
+                    GmaoCallNumber = Convert.ToString(r["U_NUM_GMAO"]) ?? string.Empty
+                });
+            }
+            return rows;
+        }
+
+        public List<SiroperieMaterialLine> GetSiroperieMaterialsByOign(int oignDocEntry)
+        {
+            string sql = $@"
+SELECT
+    ""U_ITEM_CODE"",
+    ""U_ITEM_NAME"",
+    ""U_PLANNED_QTY"",
+    ""U_ACTUAL_QTY"",
+    ""U_UOM"",
+    ""U_LOT_REF"",
+    ""U_EXP_DATE""
+FROM ""@GAS_SP_SIROP_MP""
+WHERE ""U_OIGN_ENTRY"" = {oignDocEntry}
+ORDER BY ""U_LINE_NUM""";
+
+            var rows = new List<SiroperieMaterialLine>();
+            foreach (var r in _executor.Query(sql))
+            {
+                rows.Add(new SiroperieMaterialLine
+                {
+                    ItemCode = Convert.ToString(r["U_ITEM_CODE"]) ?? string.Empty,
+                    ItemName = Convert.ToString(r["U_ITEM_NAME"]) ?? string.Empty,
+                    PlannedQty = ToDecimal(r["U_PLANNED_QTY"]),
+                    ActualQty = ToDecimal(r["U_ACTUAL_QTY"]),
+                    UnitOfMeasure = Convert.ToString(r["U_UOM"]) ?? string.Empty,
+                    BatchReference = Convert.ToString(r["U_LOT_REF"]) ?? string.Empty,
+                    ExpiryDate = ToNullableDate(r["U_EXP_DATE"])
+                });
+            }
+            return rows;
+        }
+
+        private static InterferenceCategory ParseInterferenceCategory(string raw)
+        {
+            switch ((raw ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "1":
+                case "TEMPS_NON_REQUIS": return InterferenceCategory.TempsNonRequis;
+                case "2":
+                case "PANNE": return InterferenceCategory.Panne;
+                case "3":
+                case "REGLAGE": return InterferenceCategory.Reglage;
+                case "4":
+                case "CHANGEMENT": return InterferenceCategory.Changement;
+                case "5":
+                case "ATTENTE": return InterferenceCategory.Attente;
+                case "6":
+                case "MANQUE_MATIERE": return InterferenceCategory.ManqueMatiere;
+                default: return InterferenceCategory.Panne;
+            }
+        }
+
         private static string EscapeHanaString(string input) => (input ?? string.Empty).Replace("'", "''");
 
         private static ProductionUnitType ParseUnitType(string raw)

@@ -1,4 +1,5 @@
 using Gaselia.Gpao.Core.Models;
+using Gaselia.Gpao.Core.Sap;
 using Gaselia.Gpao.Core.Services;
 using SAPbouiCOM;
 
@@ -17,11 +18,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private readonly Application _sboApp;
         private readonly TabVisibilityService _visibilityService;
+        private readonly HanaProductionRepository _repository;
 
-        public ProductionOrderFormHandler(Application sboApp, TabVisibilityService visibilityService)
+        public ProductionOrderFormHandler(
+            Application sboApp,
+            TabVisibilityService visibilityService,
+            HanaProductionRepository repository = null)
         {
             _sboApp = sboApp;
             _visibilityService = visibilityService;
+            _repository = repository;
         }
 
         public void HandleItemEvent(string formUid, ref ItemEvent pVal, ref bool bubbleEvent)
@@ -30,6 +36,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
             {
                 var form = _sboApp.Forms.Item(formUid);
                 ApplyOrderCustomizations(form);
+                RefreshAllowedShiftsFromLine(form);
+            }
+            else if (pVal.EventType == BoEventTypes.et_LOST_FOCUS && !pVal.BeforeAction && pVal.ItemUID == "txtLigne")
+            {
+                var form = _sboApp.Forms.Item(formUid);
+                RefreshAllowedShiftsFromLine(form);
             }
         }
 
@@ -42,7 +54,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 TryRenameStaticText(form, "25", "Date d'ouverture");
                 TryRenameStaticText(form, "27", "Date de fin");
 
-                // Ajout Heure d'ouverture, Heure de fin et Quart liés aux UDF OWOR
+                // Ajout Ligne de production, Heure d'ouverture, Heure de fin et Quart liés aux UDF OWOR
+                AddBoundEditText(form, "lblLigne", "txtLigne", "Ligne de production", "U_GAS_LIGNE", 26, -20);
                 AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", 26, 20);
                 AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", 28, 20);
                 AddShiftCombo(form, "lblQuart", "cmbQuart", "Quart", "U_GAS_QUART", 28, 40);
@@ -51,6 +64,25 @@ namespace Gaselia.Gpao.SapAddon.Forms
             {
                 form.Freeze(false);
             }
+        }
+
+        private void RefreshAllowedShiftsFromLine(Form form)
+        {
+            try
+            {
+                var ds = form.DataSources.DBDataSources.Item("OWOR");
+                string lineCode = ds.GetValue("U_GAS_LIGNE", 0)?.Trim();
+                var unitType = ProductionUnitType.Conditionnement;
+                if (!string.IsNullOrEmpty(lineCode) && _repository != null)
+                {
+                    var line = _repository.GetProductionLine(lineCode);
+                    if (line != null) unitType = line.UnitType;
+                }
+
+                var combo = (ComboBox)form.Items.Item("cmbQuart").Specific;
+                PopulateAllowedShifts(combo, unitType);
+            }
+            catch { }
         }
 
         public void PopulateAllowedShifts(ComboBox combo, ProductionUnitType unitType)

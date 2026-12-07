@@ -7,6 +7,7 @@ using Gaselia.Gpao.SapAddon.Infrastructure;
 using SAPbobsCOM;
 using SAPbouiCOM;
 using Application = SAPbouiCOM.Application;
+using Company = SAPbobsCOM.Company;
 
 namespace Gaselia.Gpao.SapAddon
 {
@@ -34,8 +35,8 @@ namespace Gaselia.Gpao.SapAddon
                 var validationService = new ProductionValidationService(visibilityService);
 
                 _receiptHandler = new ReceiptFromProductionFormHandler(
-                    _sboApp, repository, visibilityService, calculationService, validationService);
-                _poHandler = new ProductionOrderFormHandler(_sboApp, visibilityService);
+                    _sboApp, _sboCompany, repository, visibilityService, calculationService, validationService);
+                _poHandler = new ProductionOrderFormHandler(_sboApp, visibilityService, repository);
 
                 _sboApp.AppEvent += OnAppEvent;
                 _sboApp.ItemEvent += OnItemEvent;
