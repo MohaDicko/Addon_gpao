@@ -92,7 +92,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
                         RefreshInterferenceDurations(form);
                     }
                     ApplyVisibilityFromProductionOrder(form);
-                    RecalculateForm(form);
+                    if (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE)
+                    {
+                        RecalculateForm(form);
+                    }
                 }
             }
 
@@ -151,7 +154,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.Freeze(true);
             try
             {
-                AddFolderTab(form, "tabSP", "Suivi Production", "1320002137");
+                string anchorTabUid = FindLastFolderUid(form, "1320002137");
+                AddFolderTab(form, "tabSP", "Suivi Production", anchorTabUid);
                 AddFolderTab(form, "tabCO2", "CO₂", "tabSP");
                 AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2");
                 AddFolderTab(form, "tabBG", "BG", "tabPL");
@@ -659,6 +663,30 @@ namespace Gaselia.Gpao.SapAddon.Forms
             itemUid == "txtCo2Deb" || itemUid == "txtCo2Fin" ||
             itemUid == "txtBgPal" || itemUid == "txtBgVrac" || itemUid == "txtBgLabo" || itemUid == "txtBgRebut" ||
             itemUid == "txtSiVolS" || itemUid == "txtSiEauD" || itemUid == "txtSiPert";
+
+        private static string FindLastFolderUid(Form form, string preferredUid)
+        {
+            try
+            {
+                var pref = form.Items.Item(preferredUid);
+                if (pref != null && pref.Type == BoFormItemTypes.it_FOLDER)
+                    return preferredUid;
+            }
+            catch { }
+
+            string bestUid = preferredUid;
+            int maxRight = -1;
+            for (int i = 0; i < form.Items.Count; i++)
+            {
+                var it = form.Items.Item(i);
+                if (it.Type == BoFormItemTypes.it_FOLDER && it.Visible && (it.Left + it.Width) > maxRight)
+                {
+                    maxRight = it.Left + it.Width;
+                    bestUid = it.UniqueID;
+                }
+            }
+            return bestUid;
+        }
 
         private static void AddFolderTab(Form form, string uid, string caption, string groupWithUid)
         {
