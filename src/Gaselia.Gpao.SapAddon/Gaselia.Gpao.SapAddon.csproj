@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>Gaselia.Gpao.SapAddon</RootNamespace>
+    <AssemblyName>Gaselia.Gpao.SapAddon</AssemblyName>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gaselia.Gpao.Core\Gaselia.Gpao.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Références COM SAP Business One SDK (UI API & DI API) - disponibles sur le poste/serveur SAP B1 -->
+  <ItemGroup>
+    <Reference Include="SAPbouiCOM">
+      <HintPath>$(ProgramFiles)\SAP\SAP Business One SDK\Lib\SAPbouiCOM.dll</HintPath>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+    </Reference>
+    <Reference Include="SAPbobsCOM">
+      <HintPath>$(ProgramFiles)\SAP\SAP Business One SDK\Lib\SAPbobsCOM.dll</HintPath>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+</Project>
