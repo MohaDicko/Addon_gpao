@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 using SAPbobsCOM;
 
 namespace Gaselia.Gpao.SapAddon.Infrastructure
@@ -11,6 +13,8 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
     public class SapMetadataInstaller
     {
         private readonly Company _company;
+        private HashSet<string> _existingTables;
+        private HashSet<string> _existingFields;
 
         public SapMetadataInstaller(Company company)
         {
@@ -19,6 +23,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
 
         public void EnsureSchemaExists()
         {
+            LoadExistingMetadata();
             // 1. Tables utilisateurs (UDT)
             CreateTable("GAS_LIGNE_PROD", "GPAO - Lignes de production", BoUTBTableType.bott_NoObject);
             CreateTable("GAS_LIGNE_OP", "GPAO - Horaires quarts (Ligne OP)", BoUTBTableType.bott_NoObjectAutoIncrement);
@@ -207,12 +212,50 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OIGN", "GAS_DEBIT_BON", "Débit bon global (u/h)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
         }
 
+        private void LoadExistingMetadata()
+        {
+            _existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _existingFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var rs = (Recordset)_company.GetBusinessObject(BoObjectTypes.BoRecordset);
+            try
+            {
+                rs.DoQuery(@"SELECT ""TableName"" FROM ""OUTB""");
+                while (!rs.EoF)
+                {
+                    string tbl = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
+                    if (!string.IsNullOrEmpty(tbl)) _existingTables.Add(tbl);
+                    rs.MoveNext();
+                }
+
+                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD""");
+                while (!rs.EoF)
+                {
+                    string tid = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
+                    string aid = Convert.ToString(rs.Fields.Item(1).Value)?.Trim();
+                    if (!string.IsNullOrEmpty(tid) && !string.IsNullOrEmpty(aid))
+                        _existingFields.Add($"{tid}.{aid}");
+                    rs.MoveNext();
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(rs);
+            }
+        }
+
         private void CreateTable(string tableName, string description, BoUTBTableType tableType)
         {
+            if (_existingTables != null && _existingTables.Contains(tableName)) return;
+
             var tableMd = (UserTablesMD)_company.GetBusinessObject(BoObjectTypes.oUserTables);
             try
             {
-                if (tableMd.GetByKey(tableName)) return;
+                if (tableMd.GetByKey(tableName))
+                {
+                    _existingTables?.Add(tableName);
+                    return;
+                }
 
                 tableMd.TableName = tableName;
                 tableMd.TableDescription = Truncate(description, 30);
@@ -224,13 +267,13 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                     _company.GetLastError(out int code, out string msg);
                     throw new InvalidOperationException($"Erreur création table @{tableName} ({code}) : {msg}");
                 }
+
+                _existingTables?.Add(tableName);
+                Application.DoEvents();
             }
             finally
             {
                 Marshal.ReleaseComObject(tableMd);
-                tableMd = null;
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
             }
         }
 
@@ -260,18 +303,23 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                     _company.GetLastError(out int code, out string msg);
                     throw new InvalidOperationException($"Erreur création champ {tableName}.U_{fieldName} ({code}) : {msg}");
                 }
+
+                _existingFields?.Add($"{tableName}.{fieldName}");
+                Application.DoEvents();
             }
             finally
             {
                 Marshal.ReleaseComObject(fieldMd);
-                fieldMd = null;
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
             }
         }
 
         private bool FieldExists(string tableName, string fieldName)
         {
+            if (_existingFields != null)
+            {
+                return _existingFields.Contains($"{tableName}.{fieldName}");
+            }
+
             var rs = (Recordset)_company.GetBusinessObject(BoObjectTypes.BoRecordset);
             try
             {
@@ -282,9 +330,6 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             finally
             {
                 Marshal.ReleaseComObject(rs);
-                rs = null;
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
             }
         }
 
