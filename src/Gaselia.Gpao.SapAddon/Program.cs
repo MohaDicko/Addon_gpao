@@ -25,10 +25,6 @@ namespace Gaselia.Gpao.SapAddon
             {
                 ConnectToSapB1(args);
 
-                // Initialisation UDT/UDF (exécutée si non encore présents)
-                var installer = new SapMetadataInstaller(_sboCompany);
-                installer.EnsureSchemaExists();
-
                 var repository = new HanaProductionRepository(new SapHanaQueryExecutor(_sboCompany));
                 var visibilityService = new TabVisibilityService();
                 var calculationService = new ProductionCalculationService();
@@ -46,6 +42,39 @@ namespace Gaselia.Gpao.SapAddon
                     "Addon GPAO Gasélia (Suivi Production RG-SP-01..19) démarré avec succès.",
                     BoMessageTime.bmt_Short,
                     BoStatusBarMessageType.smt_Success);
+
+                // Initialisation UDT/UDF différée juste après le démarrage pour éviter le timeout/freeze Extension Manager
+                var initTimer = new System.Windows.Forms.Timer { Interval = 500 };
+                initTimer.Tick += (_, __) =>
+                {
+                    initTimer.Stop();
+                    initTimer.Dispose();
+                    try
+                    {
+                        var installer = new SapMetadataInstaller(_sboCompany);
+                        installer.EnsureSchemaExists(msg =>
+                        {
+                            try { _sboApp.StatusBar.SetText(msg, BoMessageTime.bmt_Short, BoStatusBarMessageType.smt_Warning); }
+                            catch { }
+                        });
+                        _sboApp.StatusBar.SetText(
+                            "Addon GPAO Gasélia : schéma UDT/UDF prêt.",
+                            BoMessageTime.bmt_Short,
+                            BoStatusBarMessageType.smt_Success);
+                    }
+                    catch (Exception ex)
+                    {
+                        try
+                        {
+                            _sboApp.StatusBar.SetText(
+                                $"[GPAO] Init schéma interrompue : {ex.Message}",
+                                BoMessageTime.bmt_Long,
+                                BoStatusBarMessageType.smt_Error);
+                        }
+                        catch { }
+                    }
+                };
+                initTimer.Start();
 
                 System.Windows.Forms.Application.Run();
             }

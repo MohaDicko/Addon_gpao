@@ -21,8 +21,9 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             _company = company ?? throw new ArgumentNullException(nameof(company));
         }
 
-        public void EnsureSchemaExists()
+        public void EnsureSchemaExists(Action<string> onProgress = null)
         {
+            onProgress?.Invoke("GPAO : vérification du schéma UDT/UDF...");
             LoadExistingMetadata();
             // 1. Tables utilisateurs (UDT)
             CreateTable("GAS_LIGNE_PROD", "GPAO - Lignes de production", BoUTBTableType.bott_NoObject);
@@ -269,6 +270,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                 }
 
                 _existingTables?.Add(tableName);
+                onProgress?.Invoke($"GPAO : table @{tableName} créée.");
                 Application.DoEvents();
             }
             finally
@@ -305,6 +307,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                 }
 
                 _existingFields?.Add($"{tableName}.{fieldName}");
+                onProgress?.Invoke($"GPAO : champ {tableName}.U_{fieldName} créé.");
                 Application.DoEvents();
             }
             finally
