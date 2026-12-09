@@ -15,6 +15,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
         private readonly Company _company;
         private HashSet<string> _existingTables;
         private HashSet<string> _existingFields;
+        private Action<string> _onProgress;
 
         public SapMetadataInstaller(Company company)
         {
@@ -23,7 +24,8 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
 
         public void EnsureSchemaExists(Action<string> onProgress = null)
         {
-            onProgress?.Invoke("GPAO : vérification du schéma UDT/UDF...");
+            _onProgress = onProgress;
+            _onProgress?.Invoke("GPAO : vérification du schéma UDT/UDF...");
             LoadExistingMetadata();
             // 1. Tables utilisateurs (UDT)
             CreateTable("GAS_LIGNE_PROD", "GPAO - Lignes de production", BoUTBTableType.bott_NoObject);
@@ -270,7 +272,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                 }
 
                 _existingTables?.Add(tableName);
-                onProgress?.Invoke($"GPAO : table @{tableName} créée.");
+                _onProgress?.Invoke($"GPAO : table @{tableName} créée.");
                 Application.DoEvents();
             }
             finally
@@ -307,7 +309,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                 }
 
                 _existingFields?.Add($"{tableName}.{fieldName}");
-                onProgress?.Invoke($"GPAO : champ {tableName}.U_{fieldName} créé.");
+                _onProgress?.Invoke($"GPAO : champ {tableName}.U_{fieldName} créé.");
                 Application.DoEvents();
             }
             finally
