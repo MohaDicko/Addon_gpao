@@ -192,54 +192,54 @@ namespace Gaselia.Gpao.SapAddon.Forms
             const int p = PaneSuiviProd;
             int r = 0;
 
-            AddBoundEdit(form, p, "lblEquipe", "txtEquipe", "Équipe", "U_GAS_EQUIPE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblCadOp", "txtCadOp", "Cadence Opératoire", "U_GAS_CADENCE_OP", col2, top + r * 18);
+            AddBoundEdit(form, p, "lEquipe", "tEquipe", "Équipe", "U_GAS_EQUIPE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lCadOp", "tCadOp", "Cadence Opératoire", "U_GAS_CADENCE_OP", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblChefEq", "txtChefEq", "Code Chef Équipe", "U_GAS_CHEF_EQ", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblNbMoules", "txtNbMoules", "Nb Moule Fonctionnel", "U_GAS_NB_MOULES", col2, top + r * 18);
+            AddBoundEdit(form, p, "lChefEq", "tChefEq", "Code Chef Équipe", "U_GAS_CHEF_EQ", col1, top + r * 18);
+            AddBoundEdit(form, p, "lNbMoules", "tNbMoules", "Nb Moule Fonctionnel", "U_GAS_NB_MOULES", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblNomChef", "txtNomChef", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblNbVannes", "txtNbVannes", "Nb Vanne Fonctionnelle", "U_GAS_NB_VANNES", col2, top + r * 18);
+            AddBoundEdit(form, p, "lNomChef", "tNomChef", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col1, top + r * 18);
+            AddBoundEdit(form, p, "lNbVannes", "tNbVannes", "Nb Vanne Fonctionnelle", "U_GAS_NB_VANNES", col2, top + r * 18);
             r++;
 
-            var cmbQuart = AddBoundCombo(form, p, "lblQuart", "cmbQuart", "Quart", "U_GAS_QUART", col1, top + r * 18);
+            var cmbQuart = AddBoundCombo(form, p, "lQuart", "cQuart", "Quart", "U_GAS_QUART", col1, top + r * 18);
             PopulateShiftCombo(cmbQuart, ProductionUnitType.Conditionnement);
-            AddBoundEdit(form, p, "lblPrefCharg", "txtPrefCharg", "Préforme chargée", "U_GAS_PREF_CHARG", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPrefChg", "tPrefChg", "Préforme chargée", "U_GAS_PREF_CHARG", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblDateDeb", "txtDateDeb", "Date Début", "U_GAS_DATE_DEB", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblPrefSouf", "txtPrefSouf", "Préforme Soufflée", "U_GAS_PREF_SOUF", col2, top + r * 18);
+            AddBoundEdit(form, p, "lDateDeb", "tDateDeb", "Date Début", "U_GAS_DATE_DEB", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lPrefSouf", "tPrefSouf", "Préforme Soufflée", "U_GAS_PREF_SOUF", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblHeureDeb", "txtHeureDeb", "Heure Début", "U_GAS_HEURE_DEB", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblPrefConso", "txtPrefConso", "Préforme Conso. Compteur", "U_GAS_PREF_CONSO", col2, top + r * 18);
+            AddBoundEdit(form, p, "lHeureDeb", "tHeureDeb", "Heure Début", "U_GAS_HEURE_DEB", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lPrefCns", "tPrefCns", "Préforme Conso. Compteur", "U_GAS_PREF_CONSO", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblDateFin", "txtDateFin", "Date Fin", "U_GAS_DATE_FIN", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblBtleSout", "txtBtleSout", "Bouteille Soutirée", "U_GAS_BTLE_SOUT", col2, top + r * 18);
+            AddBoundEdit(form, p, "lDateFin", "tDateFin", "Date Fin", "U_GAS_DATE_FIN", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lBtleSout", "tBtleSout", "Bouteille Soutirée", "U_GAS_BTLE_SOUT", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblHeureFin", "txtHeureFin", "Heure Fin", "U_GAS_HEURE_FIN", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblBlocPk", "txtBlocPk", "Blocage Produit (Pack)", "U_GAS_BLOCAGE_PK", col2, top + r * 18);
+            AddBoundEdit(form, p, "lHeureFin", "tHeureFin", "Heure Fin", "U_GAS_HEURE_FIN", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lBlocPk", "tBlocPk", "Blocage Produit (Pack)", "U_GAS_BLOCAGE_PK", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblTotConf", "txtTotConf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblEcartPk", "txtEcartPk", "Écart Conditionnement", "U_GAS_ECART_PK", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lTotConf", "tTotConf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lEcartPk", "tEcartPk", "Écart Conditionnement", "U_GAS_ECART_PK", col2, top + r * 18, readOnly: true);
             r++;
 
             // Indicateurs TRS / TRG (RG-SP-18)
-            AddBoundEdit(form, p, "lblTpsOuv", "txtTpsOuv", "Temps ouverture (Min)", "U_GAS_TPS_OUV", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblTrs", "txtTrs", "TRS (%)", "U_GAS_TRS", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lTpsOuv", "tTpsOuv", "Temps ouverture (Min)", "U_GAS_TPS_OUV", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lTrs", "tTrs", "TRS (%)", "U_GAS_TRS", col2, top + r * 18, readOnly: true);
             r++;
 
-            AddBoundEdit(form, p, "lblTpsArr", "txtTpsArr", "Temps arrêt total (Min)", "U_GAS_TPS_ARR", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblTrg", "txtTrg", "TRG (%)", "U_GAS_TRG", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lTpsArr", "tTpsArr", "Temps arrêt total (Min)", "U_GAS_TPS_ARR", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lTrg", "tTrg", "TRG (%)", "U_GAS_TRG", col2, top + r * 18, readOnly: true);
             r++;
 
-            AddBoundEdit(form, p, "lblTpsUtile", "txtTpsUtile", "Temps utile (Min)", "U_GAS_TPS_UTILE", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblDebitBon", "txtDebitBon", "Débit bon (u/h)", "U_GAS_DEBIT_BON", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lTpsUtl", "tTpsUtl", "Temps utile (Min)", "U_GAS_TPS_UTILE", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lDebitBon", "tDebitBon", "Débit bon (u/h)", "U_GAS_DEBIT_BON", col2, top + r * 18, readOnly: true);
             r++;
 
             BuildInterferenceMatrix(form, p, col1, top + r * 18 + 4);
@@ -248,13 +248,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private void BuildCo2Tab(Form form, int top, int col1, int col2)
         {
             const int p = PaneCo2;
-            AddBoundEdit(form, p, "lblCo2Deb", "txtCo2Deb", "Qté début production", "U_GAS_CO2_QTE_DEB", col1, top);
-            AddBoundEdit(form, p, "lblCo2Prd", "txtCo2Prd", "Quantité produite", "U_GAS_CO2_QTE_PRD", col2, top, readOnly: true);
+            AddBoundEdit(form, p, "lCo2Deb", "tCo2Deb", "Qté début production", "U_GAS_CO2_QTE_DEB", col1, top);
+            AddBoundEdit(form, p, "lCo2Prd", "tCo2Prd", "Quantité produite", "U_GAS_CO2_QTE_PRD", col2, top, readOnly: true);
 
-            AddBoundEdit(form, p, "lblCo2Fin", "txtCo2Fin", "Qté fin production", "U_GAS_CO2_QTE_FIN", col1, top + 18);
-            AddBoundEdit(form, p, "lblCo2Stk", "txtCo2Stk", "Quantité stockée", "U_GAS_CO2_QTE_STK", col2, top + 18, readOnly: true);
+            AddBoundEdit(form, p, "lCo2Fin", "tCo2Fin", "Qté fin production", "U_GAS_CO2_QTE_FIN", col1, top + 18);
+            AddBoundEdit(form, p, "lCo2Stk", "tCo2Stk", "Quantité stockée", "U_GAS_CO2_QTE_STK", col2, top + 18, readOnly: true);
 
-            AddBoundEdit(form, p, "lblCo2Cyc", "txtCo2Cyc", "Cycle de production", "U_GAS_CO2_CYCLE", col1, top + 36);
+            AddBoundEdit(form, p, "lCo2Cyc", "tCo2Cyc", "Cycle de production", "U_GAS_CO2_CYCLE", col1, top + 36);
         }
 
         private void BuildPlasturgieTab(Form form, int top, int col1, int col2)
@@ -262,45 +262,45 @@ namespace Gaselia.Gpao.SapAddon.Forms
             const int p = PanePlasturgie;
             int r = 0;
 
-            var cmbType = AddBoundCombo(form, p, "lblPlType", "cmbPlType", "Type", "U_GAS_PL_TYPE", col1, top + r * 18);
+            var cmbType = AddBoundCombo(form, p, "lPlType", "cPlType", "Type", "U_GAS_PL_TYPE", col1, top + r * 18);
             cmbType.ValidValues.Add("PREFORME", "Préforme");
             cmbType.ValidValues.Add("BOUCHON", "Bouchon");
-            AddBoundEdit(form, p, "lblPlQteU", "txtPlQteU", "Qté par unité", "U_GAS_PL_QTE_UNIT", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPlQteU", "tPlQteU", "Qté par unité", "U_GAS_PL_QTE_UNIT", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblPlCoul", "txtPlCoul", "Couleur", "U_GAS_PL_COULEUR", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlDeb", "txtPlDeb", "N° 1ère unité", "U_GAS_PL_NUM_DEB", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPlCoul", "tPlCoul", "Couleur", "U_GAS_PL_COULEUR", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlDeb", "tPlDeb", "N° 1ère unité", "U_GAS_PL_NUM_DEB", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblPlGram", "txtPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlFin", "txtPlFin", "N° dernière unité", "U_GAS_PL_NUM_FIN", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPlGram", "tPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlFin", "tPlFin", "N° dernière unité", "U_GAS_PL_NUM_FIN", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblPlLot", "txtPlLot", "N° lot matière", "U_GAS_PL_LOT_MAT", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlNb", "txtPlNb", "Nb unités", "U_GAS_PL_NB_UNIT", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lPlLot", "tPlLot", "N° lot matière", "U_GAS_PL_LOT_MAT", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlNb", "tPlNb", "Nb unités", "U_GAS_PL_NB_UNIT", col2, top + r * 18, readOnly: true);
             r++;
 
-            var cmbStock = AddBoundCombo(form, p, "lblPlStock", "cmbPlStock", "Stockage", "U_GAS_PL_STOCKAGE", col1, top + r * 18);
+            var cmbStock = AddBoundCombo(form, p, "lPlStck", "cPlStck", "Stockage", "U_GAS_PL_STOCKAGE", col1, top + r * 18);
             cmbStock.ValidValues.Add("CARTON", "Carton");
             cmbStock.ValidValues.Add("CAISSE", "Caisse");
             cmbStock.ValidValues.Add("BIGBAG", "Big bag");
-            AddBoundEdit(form, p, "lblPlPrd", "txtPlPrd", "Quantité produite", "U_GAS_PL_QTE_PRD", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lPlPrd", "tPlPrd", "Quantité produite", "U_GAS_PL_QTE_PRD", col2, top + r * 18, readOnly: true);
             r++;
 
-            AddBoundEdit(form, p, "lblPlCad", "txtPlCad", "Cadence opératoire", "U_GAS_PL_CADENCE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlQteFin", "txtPlQteFin", "Qté fin production", "U_GAS_PL_QTE_FIN", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lPlCad", "tPlCad", "Cadence opératoire", "U_GAS_PL_CADENCE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlQFin", "tPlQFin", "Qté fin production", "U_GAS_PL_QTE_FIN", col2, top + r * 18, readOnly: true);
             r++;
 
-            AddBoundEdit(form, p, "lblPlCptD", "txtPlCptD", "Compteur début", "U_GAS_PL_CPT_DEB", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlCptF", "txtPlCptF", "Compteur fin", "U_GAS_PL_CPT_FIN", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPlCptD", "tPlCptD", "Compteur début", "U_GAS_PL_CPT_DEB", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlCptF", "tPlCptF", "Compteur fin", "U_GAS_PL_CPT_FIN", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblPlPurge", "txtPlPurge", "Purge matière (Kg)", "U_GAS_PL_PURGE_KG", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlTrie", "txtPlTrie", "Produit trié (Kg)", "U_GAS_PL_TRIE_KG", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPlPrg", "tPlPrg", "Purge matière (Kg)", "U_GAS_PL_PURGE_KG", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlTrie", "tPlTrie", "Produit trié (Kg)", "U_GAS_PL_TRIE_KG", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblPlDech", "txtPlDech", "Déchet (Kg)", "U_GAS_PL_DECHET_KG", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblPlSilo", "txtPlSilo", "Quantité silo (Kg)", "U_GAS_PL_SILO_KG", col2, top + r * 18);
+            AddBoundEdit(form, p, "lPlDech", "tPlDech", "Déchet (Kg)", "U_GAS_PL_DECHET_KG", col1, top + r * 18);
+            AddBoundEdit(form, p, "lPlSilo", "tPlSilo", "Quantité silo (Kg)", "U_GAS_PL_SILO_KG", col2, top + r * 18);
         }
 
         private void BuildBgTab(Form form, int top, int col1, int col2)
@@ -308,60 +308,60 @@ namespace Gaselia.Gpao.SapAddon.Forms
             const int p = PaneBg;
             int r = 0;
 
-            AddBoundEdit(form, p, "lblBgLigne", "txtBgLigne", "Ligne", "U_GAS_BG_LIGNE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgFormat", "txtBgFormat", "Format", "U_GAS_BG_FORMAT", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgLig", "tBgLig", "Ligne", "U_GAS_BG_LIGNE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgFmt", "tBgFmt", "Format", "U_GAS_BG_FORMAT", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgJour", "txtBgJour", "Jour", "U_GAS_BG_JOUR", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblBgPrefT", "txtBgPrefT", "Type préforme", "U_GAS_BG_PREF_TYP", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgJour", "tBgJour", "Jour", "U_GAS_BG_JOUR", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lBgPrfT", "tBgPrfT", "Type préforme", "U_GAS_BG_PREF_TYP", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgCode", "txtBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgBoucT", "txtBgBoucT", "Type bouchon", "U_GAS_BG_BOUC_TYP", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgCode", "tBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgBchT", "tBgBchT", "Type bouchon", "U_GAS_BG_BOUC_TYP", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgProd", "txtBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, top + r * 18, readOnly: true);
-            AddBoundEdit(form, p, "lblBgLot", "txtBgLot", "N° de Lot", "U_GAS_BG_LOT", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgProd", "tBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lBgLot", "tBgLot", "N° de Lot", "U_GAS_BG_LOT", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgCad", "txtBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgMoules", "txtBgMoules", "Nb moules", "U_GAS_BG_MOULES", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgCad", "tBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgMoul", "tBgMoul", "Nb moules", "U_GAS_BG_MOULES", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgVannes", "txtBgVannes", "Nb vannes", "U_GAS_BG_VANNES", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgCont", "txtBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lBgVan", "tBgVan", "Nb vannes", "U_GAS_BG_VANNES", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgCont", "tBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, top + r * 18, readOnly: true);
             r++;
 
-            AddBoundEdit(form, p, "lblBgPal", "txtBgPal", "Total Palette", "U_GAS_BG_PALETTES", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgRebut", "txtBgRebut", "Rebut prod. (Btle)", "U_GAS_BG_REBUT", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgPal", "tBgPal", "Total Palette", "U_GAS_BG_PALETTES", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgReb", "tBgReb", "Rebut prod. (Btle)", "U_GAS_BG_REBUT", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgVrac", "txtBgVrac", "Pack vrac", "U_GAS_BG_VRAC", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgTotPk", "txtBgTotPk", "Total Pack", "U_GAS_BG_TOT_PK", col2, top + r * 18, readOnly: true);
+            AddBoundEdit(form, p, "lBgVrac", "tBgVrac", "Pack vrac", "U_GAS_BG_VRAC", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgTotP", "tBgTotP", "Total Pack", "U_GAS_BG_TOT_PK", col2, top + r * 18, readOnly: true);
             r++;
 
-            AddBoundEdit(form, p, "lblBgLabo", "txtBgLabo", "Échant. Labo (Btle)", "U_GAS_BG_LABO", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgPrefC", "txtBgPrefC", "Préforme conso. (u)", "U_GAS_BG_PREF_CONSO", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgLabo", "tBgLabo", "Échant. Labo (Btle)", "U_GAS_BG_LABO", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgPrfC", "tBgPrfC", "Préforme conso. (u)", "U_GAS_BG_PREF_CONSO", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgBoucC", "txtBgBoucC", "Bouchon conso. (u)", "U_GAS_BG_BOUC_CONSO", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgCo2", "txtBgCo2", "CO2 conso. (Kg)", "U_GAS_BG_CO2_KG", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgBchC", "tBgBchC", "Bouchon conso. (u)", "U_GAS_BG_BOUC_CONSO", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgCo2", "tBgCo2", "CO2 conso. (Kg)", "U_GAS_BG_CO2_KG", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgEtiqC", "txtBgEtiqC", "Étiquette conso. (u)", "U_GAS_BG_ETIQ_CONSO", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgFilmR", "txtBgFilmR", "Film rétract. (Kg)", "U_GAS_BG_FILM_RET", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgEtiC", "tBgEtiC", "Étiquette conso. (u)", "U_GAS_BG_ETIQ_CONSO", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgFlmR", "tBgFlmR", "Film rétract. (Kg)", "U_GAS_BG_FILM_RET", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgBois", "txtBgBois", "Boisson soutirée (L)", "U_GAS_BG_BOIS_L", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgFilmE", "txtBgFilmE", "Film étirable (Kg)", "U_GAS_BG_FILM_ETI", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgBois", "tBgBois", "Boisson soutirée (L)", "U_GAS_BG_BOIS_L", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgFlmE", "tBgFlmE", "Film étirable (Kg)", "U_GAS_BG_FILM_ETI", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgColle", "txtBgColle", "Colle conso. (u)", "U_GAS_BG_COLLE_U", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgDecP", "txtBgDecP", "Déchet Préformes (Kg)", "U_GAS_BG_DEC_PREF", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgColl", "tBgColl", "Colle conso. (u)", "U_GAS_BG_COLLE_U", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgDecP", "tBgDecP", "Déchet Préformes (Kg)", "U_GAS_BG_DEC_PREF", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblBgDecB", "txtBgDecB", "Déchet Bouteilles (Kg)", "U_GAS_BG_DEC_BVID", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblBgDecC", "txtBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col2, top + r * 18);
+            AddBoundEdit(form, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles (Kg)", "U_GAS_BG_DEC_BVID", col1, top + r * 18);
+            AddBoundEdit(form, p, "lBgDecC", "tBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col2, top + r * 18);
         }
 
         private void BuildSiroperieTab(Form form, int top, int col1, int col2)
@@ -369,54 +369,54 @@ namespace Gaselia.Gpao.SapAddon.Forms
             const int p = PaneSiroperie;
             int r = 0;
 
-            AddBoundEdit(form, p, "lblSiCuve", "txtSiCuve", "N° de cuve", "U_GAS_SI_CUVE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiLot", "txtSiLot", "N° de lot sirop", "U_GAS_SI_LOT", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiCuve", "tSiCuve", "N° de cuve", "U_GAS_SI_CUVE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiLot", "tSiLot", "N° de lot sirop", "U_GAS_SI_LOT", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiProd", "txtSiProd", "Produit", "U_GAS_SI_PRODUIT", col1, top + r * 18, readOnly: true);
-            var cmbType = AddBoundCombo(form, p, "lblSiType", "cmbSiType", "Type de sirop", "U_GAS_SI_TYPE", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiProd", "tSiProd", "Produit", "U_GAS_SI_PRODUIT", col1, top + r * 18, readOnly: true);
+            var cmbType = AddBoundCombo(form, p, "lSiType", "cSiType", "Type de sirop", "U_GAS_SI_TYPE", col2, top + r * 18);
             cmbType.ValidValues.Add("SIMPLE", "Simple");
             cmbType.ValidValues.Add("COMPOSE", "Composé");
             r++;
 
-            AddBoundEdit(form, p, "lblSiTech", "txtSiTech", "Technicien", "U_GAS_SI_TECH", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiEq", "txtSiEq", "Équipe fabrication", "U_GAS_SI_EQUIPE", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiTech", "tSiTech", "Technicien", "U_GAS_SI_TECH", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiEq", "tSiEq", "Équipe fabrication", "U_GAS_SI_EQUIPE", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiSucre", "txtSiSucre", "Sucre conso. (Kg)", "U_GAS_SI_SUCRE", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiAcid", "txtSiAcid", "Acidifiant (Kg)", "U_GAS_SI_ACID", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiSuc", "tSiSuc", "Sucre conso. (Kg)", "U_GAS_SI_SUCRE", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiAcid", "tSiAcid", "Acidifiant (Kg)", "U_GAS_SI_ACID", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiEau", "txtSiEau", "Eau traitée (L)", "U_GAS_SI_EAU_TR", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiCons", "txtSiCons", "Conservateur (Kg)", "U_GAS_SI_CONS", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiEau", "tSiEau", "Eau traitée (L)", "U_GAS_SI_EAU_TR", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiCons", "tSiCons", "Conservateur (Kg)", "U_GAS_SI_CONS", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiConc", "txtSiConc", "Concentré/Arôme (Kg)", "U_GAS_SI_CONC", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiColor", "txtSiColor", "Colorant (Kg)", "U_GAS_SI_COLOR", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiConc", "tSiConc", "Concentré/Arôme (Kg)", "U_GAS_SI_CONC", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiCol", "tSiCol", "Colorant (Kg)", "U_GAS_SI_COLOR", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiBrixS", "txtSiBrixS", "Brix sirop simple", "U_GAS_SI_BRIX_S", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiTemp", "txtSiTemp", "Temp. dissolution (°C)", "U_GAS_SI_TEMP_DIS", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiBrxS", "tSiBrxS", "Brix sirop simple", "U_GAS_SI_BRIX_S", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiTemp", "tSiTemp", "Temp. dissolution (°C)", "U_GAS_SI_TEMP_DIS", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiBrixF", "txtSiBrixF", "Brix sirop fini", "U_GAS_SI_BRIX_F", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiTpsD", "txtSiTpsD", "Temps dissolution (Min)", "U_GAS_SI_TPS_DIS", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiBrxF", "tSiBrxF", "Brix sirop fini", "U_GAS_SI_BRIX_F", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiTpsD", "tSiTpsD", "Temps dissolution (Min)", "U_GAS_SI_TPS_DIS", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiPh", "txtSiPh", "pH sirop fini", "U_GAS_SI_PH", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiDens", "txtSiDens", "Densité (kg/L)", "U_GAS_SI_DENSITE", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiPh", "tSiPh", "pH sirop fini", "U_GAS_SI_PH", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiDens", "tSiDens", "Densité (kg/L)", "U_GAS_SI_DENSITE", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiVolS", "txtSiVolS", "Vol. sirop simple (L)", "U_GAS_SI_VOL_SIMP", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiVolTr", "txtSiVolTr", "Volume transféré (L)", "U_GAS_SI_VOL_TR", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiVolS", "tSiVolS", "Vol. sirop simple (L)", "U_GAS_SI_VOL_SIMP", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiVolT", "tSiVolT", "Volume transféré (L)", "U_GAS_SI_VOL_TR", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiEauD", "txtSiEauD", "Eau dilution (L)", "U_GAS_SI_VOL_DIL", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiVolRes", "txtSiVolRes", "Vol. résiduel cuve (L)", "U_GAS_SI_VOL_RES", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiEauD", "tSiEauD", "Eau dilution (L)", "U_GAS_SI_VOL_DIL", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiVRes", "tSiVRes", "Vol. résiduel cuve (L)", "U_GAS_SI_VOL_RES", col2, top + r * 18);
             r++;
 
-            AddBoundEdit(form, p, "lblSiVolF", "txtSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, top + r * 18);
-            AddBoundEdit(form, p, "lblSiPert", "txtSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, top + r * 18);
+            AddBoundEdit(form, p, "lSiVolF", "tSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, top + r * 18);
+            AddBoundEdit(form, p, "lSiPert", "tSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, top + r * 18);
             r++;
 
             BuildSiroperieMpMatrix(form, p, col1, top + r * 18 + 4);
@@ -436,7 +436,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             try
             {
-                var cmbQuart = (ComboBox)form.Items.Item("cmbQuart").Specific;
+                var cmbQuart = (ComboBox)form.Items.Item("cQuart").Specific;
                 PopulateShiftCombo(cmbQuart, doc.Line.UnitType);
             }
             catch { }
@@ -467,9 +467,9 @@ namespace Gaselia.Gpao.SapAddon.Forms
             if (doc.Line.UnitType == ProductionUnitType.Plasturgie)
             {
                 var labels = _visibilityService.GetPlasturgieStorageLabels(doc.Plasturgie.Storage);
-                TrySetCaption(form, "lblPlDeb", labels.FirstLabel);
-                TrySetCaption(form, "lblPlFin", labels.LastLabel);
-                TrySetCaption(form, "lblPlNb", labels.CountLabel);
+                TrySetCaption(form, "lPlDeb", labels.FirstLabel);
+                TrySetCaption(form, "lPlFin", labels.LastLabel);
+                TrySetCaption(form, "lPlNb", labels.CountLabel);
             }
         }
 
@@ -658,11 +658,11 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static bool IsRecalculationTriggerItem(string itemUid) =>
             itemUid == "13" || itemUid == "9" || itemUid == "10" || // Matrix Contenu / Dates document
-            itemUid == "cmbQuart" || itemUid == "txtBtleSout" || itemUid == "mtxInterf" ||
-            itemUid == "cmbPlStock" || itemUid == "txtPlDeb" || itemUid == "txtPlFin" || itemUid == "txtPlQteU" ||
-            itemUid == "txtCo2Deb" || itemUid == "txtCo2Fin" ||
-            itemUid == "txtBgPal" || itemUid == "txtBgVrac" || itemUid == "txtBgLabo" || itemUid == "txtBgRebut" ||
-            itemUid == "txtSiVolS" || itemUid == "txtSiEauD" || itemUid == "txtSiPert";
+            itemUid == "cQuart" || itemUid == "tBtleSout" || itemUid == "mtxInterf" ||
+            itemUid == "cPlStck" || itemUid == "tPlDeb" || itemUid == "tPlFin" || itemUid == "tPlQteU" ||
+            itemUid == "tCo2Deb" || itemUid == "tCo2Fin" ||
+            itemUid == "tBgPal" || itemUid == "tBgVrac" || itemUid == "tBgLabo" || itemUid == "tBgReb" ||
+            itemUid == "tSiVolS" || itemUid == "tSiEauD" || itemUid == "tSiPert";
 
         private static string FindLastFolderUid(Form form, string preferredUid)
         {
@@ -831,7 +831,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             btn.Height = 16;
             ((Button)btn.Specific).Caption = "+ Matière 1ère";
 
-            var mtxItem = form.Items.Add("mtxSiropMp", BoFormItemTypes.it_MATRIX);
+            var mtxItem = form.Items.Add("mtxSiMp", BoFormItemTypes.it_MATRIX);
             mtxItem.FromPane = pane;
             mtxItem.ToPane = pane;
             mtxItem.Left = left;
@@ -893,7 +893,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static void AddEmptySiropMpRow(Form form)
         {
-            var mtx = (Matrix)form.Items.Item("mtxSiropMp").Specific;
+            var mtx = (Matrix)form.Items.Item("mtxSiMp").Specific;
             mtx.FlushToDataSource();
             form.DataSources.UserDataSources.Item("udMpCode").Value = string.Empty;
             form.DataSources.UserDataSources.Item("udMpName").Value = string.Empty;
@@ -971,7 +971,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             var list = new List<SiroperieMaterialLine>();
             try
             {
-                var mtx = (Matrix)form.Items.Item("mtxSiropMp").Specific;
+                var mtx = (Matrix)form.Items.Item("mtxSiMp").Specific;
                 for (int i = 1; i <= mtx.RowCount; i++)
                 {
                     string code = ((EditText)mtx.Columns.Item("colMpCd").Cells.Item(i).Specific).Value?.Trim() ?? string.Empty;
@@ -1029,7 +1029,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     }
                 }
 
-                var mtxMp = (Matrix)form.Items.Item("mtxSiropMp").Specific;
+                var mtxMp = (Matrix)form.Items.Item("mtxSiMp").Specific;
                 mtxMp.Clear();
                 List<SiroperieMaterialLine> mpRows = docEntry > 0
                     ? _repository.GetSiroperieMaterialsByOign(docEntry)
