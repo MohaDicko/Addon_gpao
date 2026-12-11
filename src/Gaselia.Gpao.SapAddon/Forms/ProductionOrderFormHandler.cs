@@ -57,11 +57,25 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 TryRenameStaticText(form, "25", "Date d'ouverture");
                 TryRenameStaticText(form, "27", "Date de fin");
 
-                // Ajout Ligne de production, Heure d'ouverture, Heure de fin et Quart liés aux UDF OWOR
-                AddBoundEditText(form, "lblLigne", "txtLigne", "Ligne de production", "U_GAS_LIGNE", 26, -20);
-                AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", 26, 20);
-                AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", 28, 20);
-                AddShiftCombo(form, "lblQuart", "cmbQuart", "Quart", "U_GAS_QUART", 28, 40);
+                // Ajout Ligne de production, Heure d'ouverture, Heure de fin et Quart dans la zone centrale libre (sans chevauchement)
+                int colLeft = 435;
+                int baseTop = 28;
+                try
+                {
+                    var rightAnchor = form.Items.Item("26");
+                    var leftAnchor = form.Items.Item("6");
+                    int mid = (leftAnchor.Left + leftAnchor.Width + rightAnchor.Left - 120) / 2;
+                    if (mid > leftAnchor.Left + leftAnchor.Width + 20)
+                    {
+                        colLeft = mid;
+                    }
+                }
+                catch { }
+
+                AddBoundEditText(form, "lblLigne", "txtLigne", "Ligne de production", "U_GAS_LIGNE", colLeft, baseTop);
+                AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", colLeft, baseTop + 18);
+                AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", colLeft, baseTop + 36);
+                AddShiftCombo(form, "lblQuart", "cmbQuart", "Quart", "U_GAS_QUART", colLeft, baseTop + 54);
             }
             finally
             {
@@ -119,44 +133,42 @@ namespace Gaselia.Gpao.SapAddon.Forms
             }
         }
 
-        private static void AddBoundEditText(Form form, string lblUid, string txtUid, string caption, string udfAlias, int anchorUid, int topOffset)
+        private static void AddBoundEditText(Form form, string lblUid, string txtUid, string caption, string udfAlias, int left, int top)
         {
             try
             {
-                var anchor = form.Items.Item(anchorUid.ToString());
                 var lbl = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
-                lbl.Top = anchor.Top + topOffset;
-                lbl.Left = anchor.Left - 110;
-                lbl.Width = 105;
+                lbl.Top = top;
+                lbl.Left = left;
+                lbl.Width = 115;
                 lbl.Height = 14;
                 ((StaticText)lbl.Specific).Caption = caption;
 
                 var txt = form.Items.Add(txtUid, BoFormItemTypes.it_EDIT);
-                txt.Top = anchor.Top + topOffset;
-                txt.Left = anchor.Left;
-                txt.Width = anchor.Width;
+                txt.Top = top;
+                txt.Left = left + 120;
+                txt.Width = 110;
                 txt.Height = 14;
                 ((EditText)txt.Specific).DataBind.SetBound(true, "OWOR", udfAlias);
             }
             catch { }
         }
 
-        private static void AddShiftCombo(Form form, string lblUid, string cmbUid, string caption, string udfAlias, int anchorUid, int topOffset)
+        private static void AddShiftCombo(Form form, string lblUid, string cmbUid, string caption, string udfAlias, int left, int top)
         {
             try
             {
-                var anchor = form.Items.Item(anchorUid.ToString());
                 var lbl = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
-                lbl.Top = anchor.Top + topOffset;
-                lbl.Left = anchor.Left - 110;
-                lbl.Width = 105;
+                lbl.Top = top;
+                lbl.Left = left;
+                lbl.Width = 115;
                 lbl.Height = 14;
                 ((StaticText)lbl.Specific).Caption = caption;
 
                 var cmb = form.Items.Add(cmbUid, BoFormItemTypes.it_COMBO_BOX);
-                cmb.Top = anchor.Top + topOffset;
-                cmb.Left = anchor.Left;
-                cmb.Width = anchor.Width;
+                cmb.Top = top;
+                cmb.Left = left + 120;
+                cmb.Width = 110;
                 cmb.Height = 14;
                 ((ComboBox)cmb.Specific).DataBind.SetBound(true, "OWOR", udfAlias);
             }

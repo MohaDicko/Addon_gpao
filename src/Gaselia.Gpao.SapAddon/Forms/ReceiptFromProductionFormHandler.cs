@@ -160,12 +160,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
             try
             {
                 string anchorTabUid = FindLastFolderUid(form, "1320002137");
-                AddFolderTab(form, "tabSP", "Suivi Production", anchorTabUid);
-                AddFolderTab(form, "tabCO2", "CO₂", "tabSP");
-                AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2");
-                AddFolderTab(form, "tabBG", "BG", "tabPL");
-                AddFolderTab(form, "tabCOND", "Conditionnement", "tabBG");
-                AddFolderTab(form, "tabSIR", "Siroperie", "tabCOND");
+                AddFolderTab(form, "tabSP", "Suivi Production", anchorTabUid, 90);
+                AddFolderTab(form, "tabCO2", "CO₂", "tabSP", 48);
+                AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2", 68);
+                AddFolderTab(form, "tabBG", "BG", "tabPL", 42);
+                AddFolderTab(form, "tabCOND", "Conditionnement", "tabBG", 95);
+                AddFolderTab(form, "tabSIR", "Siroperie", "tabCOND", 68);
 
                 // Point d'ancrage sous la zone d'onglets (référence : matrice Contenu UID "13")
                 int baseTop = 105;
@@ -693,14 +693,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
             return bestUid;
         }
 
-        private static void AddFolderTab(Form form, string uid, string caption, string groupWithUid)
+        private static void AddFolderTab(Form form, string uid, string caption, string groupWithUid, int width = 85)
         {
             var refItem = form.Items.Item(groupWithUid);
             var item = form.Items.Add(uid, BoFormItemTypes.it_FOLDER);
             item.Top = refItem.Top;
             item.Height = refItem.Height;
             item.Left = refItem.Left + refItem.Width;
-            item.Width = 95;
+            item.Width = width;
             var folder = (Folder)item.Specific;
             folder.Caption = caption;
             folder.GroupWith(groupWithUid);
