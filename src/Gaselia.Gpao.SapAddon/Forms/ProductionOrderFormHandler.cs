@@ -57,18 +57,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 TryRenameStaticText(form, "25", "Date d'ouverture");
                 TryRenameStaticText(form, "27", "Date de fin");
 
-                // Ajout Ligne de production, Heure d'ouverture, Heure de fin et Quart dans la zone centrale libre (sans chevauchement)
+                // Ajout Ligne de production, Heure d'ouverture, Heure de fin et Quart juste à droite de la colonne gauche (zone vide)
                 int colLeft = 435;
-                int baseTop = 28;
+                int baseTop = 14;
                 try
                 {
-                    var rightAnchor = form.Items.Item("26");
                     var leftAnchor = form.Items.Item("6");
-                    int mid = (leftAnchor.Left + leftAnchor.Width + rightAnchor.Left - 120) / 2;
-                    if (mid > leftAnchor.Left + leftAnchor.Width + 20)
-                    {
-                        colLeft = mid;
-                    }
+                    colLeft = leftAnchor.Left + leftAnchor.Width + 25;
+                    baseTop = form.Items.Item("10").Top;
                 }
                 catch { }
 
@@ -140,13 +136,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 var lbl = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
                 lbl.Top = top;
                 lbl.Left = left;
-                lbl.Width = 115;
+                lbl.Width = 125;
                 lbl.Height = 14;
                 ((StaticText)lbl.Specific).Caption = caption;
 
                 var txt = form.Items.Add(txtUid, BoFormItemTypes.it_EDIT);
                 txt.Top = top;
-                txt.Left = left + 120;
+                txt.Left = left + 130;
                 txt.Width = 110;
                 txt.Height = 14;
                 ((EditText)txt.Specific).DataBind.SetBound(true, "OWOR", udfAlias);
@@ -161,13 +157,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 var lbl = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
                 lbl.Top = top;
                 lbl.Left = left;
-                lbl.Width = 115;
+                lbl.Width = 125;
                 lbl.Height = 14;
                 ((StaticText)lbl.Specific).Caption = caption;
 
                 var cmb = form.Items.Add(cmbUid, BoFormItemTypes.it_COMBO_BOX);
                 cmb.Top = top;
-                cmb.Left = left + 120;
+                cmb.Left = left + 130;
                 cmb.Width = 110;
                 cmb.Height = 14;
                 ((ComboBox)cmb.Specific).DataBind.SetBound(true, "OWOR", udfAlias);
