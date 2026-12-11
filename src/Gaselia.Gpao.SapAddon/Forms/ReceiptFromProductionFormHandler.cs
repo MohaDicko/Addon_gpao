@@ -37,6 +37,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly TabVisibilityService _visibilityService;
         private readonly ProductionCalculationService _calculationService;
         private readonly ProductionValidationService _validationService;
+        private readonly bool _uiOnlyMode;
 
         public ReceiptFromProductionFormHandler(
             Application sboApp,
@@ -44,7 +45,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
             HanaProductionRepository repository,
             TabVisibilityService visibilityService,
             ProductionCalculationService calculationService,
-            ProductionValidationService validationService)
+            ProductionValidationService validationService,
+            bool uiOnlyMode = false)
         {
             _sboApp = sboApp;
             _sboCompany = sboCompany;
@@ -52,6 +54,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             _visibilityService = visibilityService;
             _calculationService = calculationService;
             _validationService = validationService;
+            _uiOnlyMode = uiOnlyMode;
         }
 
         public void HandleItemEvent(string formUid, ref ItemEvent pVal, ref bool bubbleEvent)
@@ -79,6 +82,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     case "btnAddMp": AddEmptySiropMpRow(form); return;
                 }
             }
+
+            if (_uiOnlyMode) return;
 
             // Recalcul automatique sur modification Quart, Date document, Quantité Contenu, Stockage, Compteurs ou Matrices
             if (!pVal.BeforeAction &&
@@ -131,7 +136,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         public void HandleFormDataEvent(ref BusinessObjectInfo boInfo, ref bool bubbleEvent)
         {
-            if (boInfo.BeforeAction || !boInfo.ActionSuccess) return;
+            if (_uiOnlyMode || boInfo.BeforeAction || !boInfo.ActionSuccess) return;
 
             var form = _sboApp.Forms.Item(boInfo.FormUID);
             if (boInfo.EventType == BoEventTypes.et_FORM_DATA_LOAD)

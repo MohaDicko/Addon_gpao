@@ -13,6 +13,9 @@ namespace Gaselia.Gpao.SapAddon
 {
     internal static class Program
     {
+        // V1 : uniquement onglets, champs et tableaux (sans contrôle, calcul ni requête HANA)
+        private const bool UiOnlyV1Mode = true;
+
         private static Application _sboApp;
         private static Company _sboCompany;
         private static ReceiptFromProductionFormHandler _receiptHandler;
@@ -31,8 +34,8 @@ namespace Gaselia.Gpao.SapAddon
                 var validationService = new ProductionValidationService(visibilityService);
 
                 _receiptHandler = new ReceiptFromProductionFormHandler(
-                    _sboApp, _sboCompany, repository, visibilityService, calculationService, validationService);
-                _poHandler = new ProductionOrderFormHandler(_sboApp, visibilityService, repository);
+                    _sboApp, _sboCompany, repository, visibilityService, calculationService, validationService, UiOnlyV1Mode);
+                _poHandler = new ProductionOrderFormHandler(_sboApp, visibilityService, repository, UiOnlyV1Mode);
 
                 _sboApp.AppEvent += OnAppEvent;
                 _sboApp.ItemEvent += OnItemEvent;

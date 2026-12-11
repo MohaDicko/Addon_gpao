@@ -19,15 +19,18 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly Application _sboApp;
         private readonly TabVisibilityService _visibilityService;
         private readonly HanaProductionRepository _repository;
+        private readonly bool _uiOnlyMode;
 
         public ProductionOrderFormHandler(
             Application sboApp,
             TabVisibilityService visibilityService,
-            HanaProductionRepository repository = null)
+            HanaProductionRepository repository = null,
+            bool uiOnlyMode = false)
         {
             _sboApp = sboApp;
             _visibilityService = visibilityService;
             _repository = repository;
+            _uiOnlyMode = uiOnlyMode;
         }
 
         public void HandleItemEvent(string formUid, ref ItemEvent pVal, ref bool bubbleEvent)
@@ -38,7 +41,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 ApplyOrderCustomizations(form);
                 RefreshAllowedShiftsFromLine(form);
             }
-            else if (pVal.EventType == BoEventTypes.et_LOST_FOCUS && !pVal.BeforeAction && pVal.ItemUID == "txtLigne")
+            else if (!_uiOnlyMode && pVal.EventType == BoEventTypes.et_LOST_FOCUS && !pVal.BeforeAction && pVal.ItemUID == "txtLigne")
             {
                 var form = _sboApp.Forms.Item(formUid);
                 RefreshAllowedShiftsFromLine(form);
@@ -70,13 +73,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
         {
             try
             {
-                var ds = form.DataSources.DBDataSources.Item("OWOR");
-                string lineCode = ds.GetValue("U_GAS_LIGNE", 0)?.Trim();
                 var unitType = ProductionUnitType.Conditionnement;
-                if (!string.IsNullOrEmpty(lineCode) && _repository != null)
+                if (!_uiOnlyMode && _repository != null)
                 {
-                    var line = _repository.GetProductionLine(lineCode);
-                    if (line != null) unitType = line.UnitType;
+                    var ds = form.DataSources.DBDataSources.Item("OWOR");
+                    string lineCode = ds.GetValue("U_GAS_LIGNE", 0)?.Trim();
+                    if (!string.IsNullOrEmpty(lineCode))
+                    {
+                        var line = _repository.GetProductionLine(lineCode);
+                        if (line != null) unitType = line.UnitType;
+                    }
                 }
 
                 var combo = (ComboBox)form.Items.Item("cmbQuart").Specific;
