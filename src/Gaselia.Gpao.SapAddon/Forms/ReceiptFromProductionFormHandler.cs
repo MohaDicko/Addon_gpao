@@ -160,12 +160,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
             try
             {
                 string anchorTabUid = FindLastFolderUid(form, "1320002137");
-                AddFolderTab(form, "tabSP", "Suivi Production", anchorTabUid, 90);
-                AddFolderTab(form, "tabCO2", "CO₂", "tabSP", 48);
-                AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2", 68);
-                AddFolderTab(form, "tabBG", "BG", "tabPL", 42);
-                AddFolderTab(form, "tabCOND", "Conditionnement", "tabBG", 95);
-                AddFolderTab(form, "tabSIR", "Siroperie", "tabCOND", 68);
+                AddFolderTab(form, "tabSP", "Suivi Prod.", anchorTabUid, 74);
+                AddFolderTab(form, "tabCO2", "CO₂", "tabSP", 40);
+                AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2", 62);
+                AddFolderTab(form, "tabBG", "BG", "tabPL", 36);
+                AddFolderTab(form, "tabCOND", "Conditionnement", "tabBG", 88);
+                AddFolderTab(form, "tabSIR", "Siroperie", "tabCOND", 60);
 
                 // Point d'ancrage sous la zone d'onglets (référence : matrice Contenu UID "13")
                 int baseTop = 105;
