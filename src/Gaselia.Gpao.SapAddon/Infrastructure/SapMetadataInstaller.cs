@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using SAPbobsCOM;
 
 namespace Gaselia.Gpao.SapAddon.Infrastructure
@@ -89,6 +88,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OWOR", "GAS_QUART", "Quart (1=Matin, 2=AM, 3=Nuit)", BoFieldTypes.db_Numeric, 2);
 
             // 7. Champs sur OIGN (Entrée en stock des produits fabriqués — Socle commun + Unités + TRS/TRG)
+            _onProgress?.Invoke("GPAO : vérification/création des champs OIGN...");
             CreateOignFields();
         }
 
@@ -273,7 +273,6 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
 
                 _existingTables?.Add(tableName);
                 _onProgress?.Invoke($"GPAO : table @{tableName} créée.");
-                Application.DoEvents();
             }
             finally
             {
@@ -309,8 +308,6 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                 }
 
                 _existingFields?.Add($"{tableName}.{fieldName}");
-                _onProgress?.Invoke($"GPAO : champ {tableName}.U_{fieldName} créé.");
-                Application.DoEvents();
             }
             finally
             {
