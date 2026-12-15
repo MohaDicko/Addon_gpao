@@ -32,10 +32,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private const int RowStep = 17;
         private const int SectionGap = 6;
-        private const int LabelWidth = 185;
-        private const int EditOffset = 190;
-        private const int EditWidth = 115;
-        private const int ColGap = 315;
+        private const int LabelWidth = 180;
+        private const int EditOffset = 184;
+        private const int EditWidth = 105;
+        private const int ColGap = 298;
 
         private readonly Application _sboApp;
         private readonly Company _sboCompany;
