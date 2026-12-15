@@ -30,8 +30,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private const int PaneConditionnement = 24;
         private const int PaneSiroperie = 25;
 
-        private const int RowStep = 18;
-        private const int SectionGap = 5;
+        private const int RowStep = 17;
+        private const int SectionGap = 4;
 
         private readonly Application _sboApp;
         private readonly Company _sboCompany;
@@ -167,9 +167,6 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.Freeze(true);
             try
             {
-                if (form.Width < 900) form.Width = 900;
-                if (form.Height < 800) form.Height = 800;
-
                 string anchorTabUid = FindLastFolderUid(form, "1320002137");
                 AddFolderTab(form, "tabSP", "Suivi Prod.", anchorTabUid, 74);
                 AddFolderTab(form, "tabCO2", "CO₂", "tabSP", 40);
@@ -179,14 +176,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 AddFolderTab(form, "tabSIR", "Siroperie", "tabCOND", 60);
 
                 int baseTop = 105;
-                int col1 = 20;
-                int col2 = 405;
+                int col1 = 15;
+                int col2 = 340;
                 try
                 {
                     var matrix = form.Items.Item("13");
-                    baseTop = matrix.Top + 6;
+                    baseTop = matrix.Top + 4;
                     col1 = matrix.Left;
-                    col2 = matrix.Left + 385;
+                    col2 = col1 + 325;
                 }
                 catch { }
 
@@ -368,7 +365,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddSectionHeader(form, p, "hPl5", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
             y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntPl", "mIntPl", col1, y, 70);
+            y = BuildInterferenceMatrix(form, p, "bIntPl", "mIntPl", col1, y, 52);
             y += SectionGap;
 
             BuildTimeManagementBlock(form, p, "Pl", col1, col2, y);
@@ -378,7 +375,9 @@ namespace Gaselia.Gpao.SapAddon.Forms
         {
             const int p = PaneBg;
             int y = top;
+            int col3 = col2 + 325;
 
+            // Colonne gauche/centre : champs BG (tient en ~360px de haut)
             AddSectionHeader(form, p, "hBg1", "| Identification du quart", col1, y);
             y += RowStep;
 
@@ -396,14 +395,6 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddBoundEdit(form, p, "lBgProd", "tBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, y, readOnly: true);
             y += RowStep + SectionGap;
-
-            AddSectionHeader(form, p, "hBg2", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
-            y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntBg", "mIntBg", col1, y, 60);
-            y += SectionGap;
-
-            y = BuildTimeManagementBlock(form, p, "Bg", col1, col2, y);
-            y += SectionGap;
 
             AddSectionHeader(form, p, "hBg3", "| Paramètres de ligne", col1, y);
             y += RowStep;
@@ -460,13 +451,24 @@ namespace Gaselia.Gpao.SapAddon.Forms
             y += RowStep;
 
             AddBoundEdit(form, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles vides (Kg)", "U_GAS_BG_DEC_BVID", col1, y);
+
+            // Colonne droite : Tableau des interférences + Gestion du temps (évite tout débordement vertical)
+            int ry = top;
+            AddSectionHeader(form, p, "hBg2", "| Tableau des interférences — multi-lignes", col3, ry);
+            ry += RowStep;
+            ry = BuildInterferenceMatrix(form, p, "bIntBg", "mIntBg", col3, ry, 130, 560);
+            ry += SectionGap + 4;
+
+            BuildTimeManagementSingleCol(form, p, "Bg", col3, ry);
         }
 
         private void BuildSiroperieTab(Form form, int top, int col1, int col2)
         {
             const int p = PaneSiroperie;
             int y = top;
+            int col3 = col2 + 325;
 
+            // Colonne gauche/centre : Identification + Paramètres process + Réalisation (~290px de haut)
             AddSectionHeader(form, p, "hSi1", "| Identification de la préparation", col1, y);
             y += RowStep;
 
@@ -501,11 +503,6 @@ namespace Gaselia.Gpao.SapAddon.Forms
             AddBoundEdit(form, p, "lSiHMF", "tSiHMF", "Fin mélange", "U_GAS_SI_H_MEL_F", col2, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col1, y);
-            y += RowStep;
-            y = BuildSiroperieMpMatrix(form, p, col1, y, 60);
-            y += SectionGap;
-
             AddSectionHeader(form, p, "hSi3", "| Paramètres process", col1, y);
             y += RowStep;
 
@@ -534,14 +531,20 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddBoundEdit(form, p, "lSiVolF", "tSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, y);
             AddBoundEdit(form, p, "lSiPert", "tSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, y);
-            y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hSi5", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
-            y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntSir", "mIntSir", col1, y, 60);
-            y += SectionGap;
+            // Colonne droite : Matières premières + Interférences + Gestion du temps (~330px de haut)
+            int ry = top;
+            AddSectionHeader(form, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col3, ry);
+            ry += RowStep;
+            ry = BuildSiroperieMpMatrix(form, p, col3, ry, 85, 560);
+            ry += SectionGap;
 
-            BuildTimeManagementBlock(form, p, "Sir", col1, col2, y);
+            AddSectionHeader(form, p, "hSi5", "| Tableau des interférences — multi-lignes", col3, ry);
+            ry += RowStep;
+            ry = BuildInterferenceMatrix(form, p, "bIntSir", "mIntSir", col3, ry, 85, 560);
+            ry += SectionGap;
+
+            BuildTimeManagementSingleCol(form, p, "Sir", col3, ry);
         }
 
         private int BuildTimeManagementBlock(Form form, int pane, string prefix, int col1, int col2, int y)
@@ -555,6 +558,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddBoundEdit(form, pane, $"lTA{prefix}", $"tTA{prefix}", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
             AddBoundEdit(form, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte de vitesse (Min)", "U_GAS_PERTE_VIT", col2, y, readOnly: true);
+            return y + RowStep;
+        }
+
+        private int BuildTimeManagementSingleCol(Form form, int pane, string prefix, int left, int y)
+        {
+            AddSectionHeader(form, pane, $"hTm{prefix}", "| Gestion du temps de production", left, y);
+            y += RowStep;
+
+            AddBoundEdit(form, pane, $"lTO{prefix}", $"tTO{prefix}", "Temps de fonctionnement (Min)", "U_GAS_TPS_OUV", left, y, readOnly: true);
+            y += RowStep;
+            AddBoundEdit(form, pane, $"lTU{prefix}", $"tTU{prefix}", "Temps utile (Min)", "U_GAS_TPS_UTILE", left, y, readOnly: true);
+            y += RowStep;
+            AddBoundEdit(form, pane, $"lTA{prefix}", $"tTA{prefix}", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", left, y, readOnly: true);
+            y += RowStep;
+            AddBoundEdit(form, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte de vitesse (Min)", "U_GAS_PERTE_VIT", left, y, readOnly: true);
             return y + RowStep;
         }
 
@@ -870,7 +888,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             lblItem.Left = left;
             lblItem.Top = top;
             lblItem.Width = 175;
-            lblItem.Height = 15;
+            lblItem.Height = 14;
             ((StaticText)lblItem.Specific).Caption = caption;
 
             var txtItem = form.Items.Add(txtUid, BoFormItemTypes.it_EDIT);
@@ -878,8 +896,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
             txtItem.ToPane = pane;
             txtItem.Left = left + 180;
             txtItem.Top = top;
-            txtItem.Width = 170;
-            txtItem.Height = 15;
+            txtItem.Width = 130;
+            txtItem.Height = 14;
             txtItem.Enabled = !readOnly;
 
             var edit = (EditText)txtItem.Specific;
@@ -903,7 +921,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             lblItem.Left = left;
             lblItem.Top = top;
             lblItem.Width = 175;
-            lblItem.Height = 15;
+            lblItem.Height = 14;
             ((StaticText)lblItem.Specific).Caption = caption;
 
             var cmbItem = form.Items.Add(cmbUid, BoFormItemTypes.it_COMBO_BOX);
@@ -911,15 +929,15 @@ namespace Gaselia.Gpao.SapAddon.Forms
             cmbItem.ToPane = pane;
             cmbItem.Left = left + 180;
             cmbItem.Top = top;
-            cmbItem.Width = 170;
-            cmbItem.Height = 15;
+            cmbItem.Width = 130;
+            cmbItem.Height = 14;
 
             var combo = (ComboBox)cmbItem.Specific;
             combo.DataBind.SetBound(true, "OIGN", udfAlias);
             return combo;
         }
 
-        private static int BuildInterferenceMatrix(Form form, int pane, string btnUid, string mtxUid, int left, int top, int height)
+        private static int BuildInterferenceMatrix(Form form, int pane, string btnUid, string mtxUid, int left, int top, int height, int width = 640)
         {
             EnsureUserDataSource(form, "udIntLine", BoDataType.dt_SHORT_NUMBER, 5);
             EnsureUserDataSource(form, "udIntMach", BoDataType.dt_SHORT_TEXT, 50);
@@ -936,37 +954,37 @@ namespace Gaselia.Gpao.SapAddon.Forms
             btn.Left = left;
             btn.Top = top;
             btn.Width = 120;
-            btn.Height = 16;
+            btn.Height = 15;
             ((Button)btn.Specific).Caption = "+ Interférence";
 
             var mtxItem = form.Items.Add(mtxUid, BoFormItemTypes.it_MATRIX);
             mtxItem.FromPane = pane;
             mtxItem.ToPane = pane;
             mtxItem.Left = left;
-            mtxItem.Top = top + 20;
-            mtxItem.Width = 735;
+            mtxItem.Top = top + 18;
+            mtxItem.Width = width;
             mtxItem.Height = height;
 
             var mtx = (Matrix)mtxItem.Specific;
-            AddMatrixCol(mtx, "colLine", "#", 30, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
-            AddMatrixCol(mtx, "colMach", "Machine", 115, "udIntMach", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colDeb", "Début", 55, "udIntDeb", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colFin", "Fin", 55, "udIntFin", BoFormItemTypes.it_EDIT, editable: true);
-            var catCol = AddMatrixCol(mtx, "colCat", "Catégorie", 120, "udIntCat", BoFormItemTypes.it_COMBO_BOX, editable: true);
+            AddMatrixCol(mtx, "colLine", "#", 25, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
+            AddMatrixCol(mtx, "colMach", "Machine", 95, "udIntMach", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colDeb", "Début", 45, "udIntDeb", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colFin", "Fin", 45, "udIntFin", BoFormItemTypes.it_EDIT, editable: true);
+            var catCol = AddMatrixCol(mtx, "colCat", "Catégorie", 100, "udIntCat", BoFormItemTypes.it_COMBO_BOX, editable: true);
             catCol.ValidValues.Add("1", "Temps non requis");
             catCol.ValidValues.Add("2", "Panne");
             catCol.ValidValues.Add("3", "Réglage");
             catCol.ValidValues.Add("4", "Changement");
             catCol.ValidValues.Add("5", "Attente");
             catCol.ValidValues.Add("6", "Manque matière");
-            AddMatrixCol(mtx, "colLib", "Libellé", 210, "udIntLib", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colDur", "Durée (Min)", 65, "udIntDur", BoFormItemTypes.it_EDIT, editable: false);
-            AddMatrixCol(mtx, "colGmao", "N° GMAO", 75, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colLib", "Libellé", 160, "udIntLib", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colDur", "Durée", 45, "udIntDur", BoFormItemTypes.it_EDIT, editable: false);
+            AddMatrixCol(mtx, "colGmao", "N° GMAO", 60, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
 
-            return top + 20 + height;
+            return top + 18 + height;
         }
 
-        private static int BuildSiroperieMpMatrix(Form form, int pane, int left, int top, int height)
+        private static int BuildSiroperieMpMatrix(Form form, int pane, int left, int top, int height, int width = 560)
         {
             EnsureUserDataSource(form, "udMpCode", BoDataType.dt_SHORT_TEXT, 50);
             EnsureUserDataSource(form, "udMpName", BoDataType.dt_SHORT_TEXT, 100);
@@ -982,27 +1000,27 @@ namespace Gaselia.Gpao.SapAddon.Forms
             btn.Left = left;
             btn.Top = top;
             btn.Width = 120;
-            btn.Height = 16;
+            btn.Height = 15;
             ((Button)btn.Specific).Caption = "+ Matière 1ère";
 
             var mtxItem = form.Items.Add("mtxSiMp", BoFormItemTypes.it_MATRIX);
             mtxItem.FromPane = pane;
             mtxItem.ToPane = pane;
             mtxItem.Left = left;
-            mtxItem.Top = top + 20;
-            mtxItem.Width = 735;
+            mtxItem.Top = top + 18;
+            mtxItem.Width = width;
             mtxItem.Height = height;
 
             var mtx = (Matrix)mtxItem.Specific;
-            AddMatrixCol(mtx, "colMpCd", "Article", 95, "udMpCode", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpNm", "Désignation", 200, "udMpName", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpPl", "Qté Nomencl.", 85, "udMpPlan", BoFormItemTypes.it_EDIT, editable: false);
-            AddMatrixCol(mtx, "colMpAc", "Qté Réelle", 85, "udMpAct", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpUm", "UdM", 50, "udMpUom", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpLt", "N° Lot MP", 115, "udMpLot", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpEx", "Péremption", 95, "udMpExp", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colMpCd", "Article", 75, "udMpCode", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colMpNm", "Désignation", 130, "udMpName", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colMpPl", "Qté Nom.", 65, "udMpPlan", BoFormItemTypes.it_EDIT, editable: false);
+            AddMatrixCol(mtx, "colMpAc", "Qté Réelle", 65, "udMpAct", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colMpUm", "UdM", 40, "udMpUom", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colMpLt", "N° Lot MP", 90, "udMpLot", BoFormItemTypes.it_EDIT, editable: true);
+            AddMatrixCol(mtx, "colMpEx", "Péremption", 75, "udMpExp", BoFormItemTypes.it_EDIT, editable: true);
 
-            return top + 20 + height;
+            return top + 18 + height;
         }
 
         private static void EnsureUserDataSource(Form form, string uid, BoDataType type, int length)
