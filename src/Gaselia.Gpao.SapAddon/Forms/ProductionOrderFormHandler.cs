@@ -50,6 +50,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private void ApplyOrderCustomizations(Form form)
         {
+            try { var _ = form.Items.Item("txtLigne"); return; } catch { }
+
             form.Freeze(true);
             try
             {

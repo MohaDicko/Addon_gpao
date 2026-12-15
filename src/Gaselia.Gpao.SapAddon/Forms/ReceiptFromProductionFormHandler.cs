@@ -162,6 +162,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private void InitializeCustomTabs(Form form)
         {
+            if (ItemExists(form, "tabSP")) return;
+
             form.Freeze(true);
             try
             {
@@ -1315,6 +1317,19 @@ namespace Gaselia.Gpao.SapAddon.Forms
             if (string.IsNullOrWhiteSpace(raw)) return false;
             return TimeSpan.TryParseExact(raw.Trim(), @"hh\:mm", CultureInfo.InvariantCulture, out ts)
                 || TimeSpan.TryParse(raw.Trim(), out ts);
+        }
+
+        private static bool ItemExists(Form form, string itemUid)
+        {
+            try
+            {
+                var _ = form.Items.Item(itemUid);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void SetItemVisible(Form form, string itemUid, bool visible)
