@@ -31,7 +31,11 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private const int PaneSiroperie = 25;
 
         private const int RowStep = 17;
-        private const int SectionGap = 4;
+        private const int SectionGap = 6;
+        private const int LabelWidth = 185;
+        private const int EditOffset = 190;
+        private const int EditWidth = 115;
+        private const int ColGap = 315;
 
         private readonly Application _sboApp;
         private readonly Company _sboCompany;
@@ -65,6 +69,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
             {
                 var form = _sboApp.Forms.Item(formUid);
                 InitializeCustomTabs(form);
+                return;
+            }
+
+            if (pVal.EventType == BoEventTypes.et_FORM_RESIZE && !pVal.BeforeAction)
+            {
+                var form = _sboApp.Forms.Item(formUid);
+                RelayoutCustomTabs(form);
                 return;
             }
 
@@ -175,23 +186,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 AddFolderTab(form, "tabCOND", "Conditionnement", "tabBG", 88);
                 AddFolderTab(form, "tabSIR", "Siroperie", "tabCOND", 60);
 
-                int baseTop = 105;
-                int col1 = 15;
-                int col2 = 340;
-                try
-                {
-                    var matrix = form.Items.Item("13");
-                    baseTop = matrix.Top + 4;
-                    col1 = matrix.Left;
-                    col2 = col1 + 325;
-                }
-                catch { }
-
-                BuildCommonTab(form, baseTop, col1, col2);
-                BuildCo2Tab(form, baseTop, col1, col2);
-                BuildPlasturgieTab(form, baseTop, col1, col2);
-                BuildBgTab(form, baseTop, col1, col2);
-                BuildSiroperieTab(form, baseTop, col1, col2);
+                SyncAllTabsLayout(form, createMissing: true);
             }
             finally
             {
@@ -199,380 +194,413 @@ namespace Gaselia.Gpao.SapAddon.Forms
             }
         }
 
-        private void BuildCommonTab(Form form, int top, int col1, int col2)
+        private void RelayoutCustomTabs(Form form)
+        {
+            if (!ItemExists(form, "tabSP")) return;
+
+            form.Freeze(true);
+            try
+            {
+                SyncAllTabsLayout(form, createMissing: false);
+            }
+            finally
+            {
+                form.Freeze(false);
+            }
+        }
+
+        private void SyncAllTabsLayout(Form form, bool createMissing)
+        {
+            int baseTop = 105;
+            int col1 = 15;
+            int areaWidth = 1200;
+            try
+            {
+                var matrix = form.Items.Item("13");
+                baseTop = matrix.Top + 4;
+                col1 = matrix.Left + 4;
+                areaWidth = Math.Max(900, matrix.Width - 16);
+            }
+            catch { }
+
+            int col2 = col1 + ColGap;
+            int col3 = col2 + ColGap + 15;
+            int rightWidth = Math.Max(480, areaWidth - (col3 - col1));
+
+            BuildCommonTab(form, createMissing, baseTop, col1, col2, col3, rightWidth);
+            BuildCo2Tab(form, createMissing, baseTop, col1, col2, col3, rightWidth);
+            BuildPlasturgieTab(form, createMissing, baseTop, col1, col2, col3, rightWidth);
+            BuildBgTab(form, createMissing, baseTop, col1, col2, col3, rightWidth);
+            BuildSiroperieTab(form, createMissing, baseTop, col1, col2, col3, rightWidth);
+        }
+
+        private void BuildCommonTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth)
         {
             const int p = PaneSuiviProd;
             int y = top;
 
-            AddSectionHeader(form, p, "hSp1", "| Identification & paramètres du quart", col1, y);
+            PlaceHeader(form, createMissing, p, "hSp1", "| Identification & paramètres du quart", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lEquipe", "tEquipe", "Équipe", "U_GAS_EQUIPE", col1, y);
-            AddBoundEdit(form, p, "lCadOp", "tCadOp", "Cadence Opératoire", "U_GAS_CADENCE_OP", col2, y);
+            PlaceEdit(form, createMissing, p, "lEquipe", "tEquipe", "Équipe", "U_GAS_EQUIPE", col1, y);
+            PlaceEdit(form, createMissing, p, "lCadOp", "tCadOp", "Cadence Opératoire", "U_GAS_CADENCE_OP", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lChefEq", "tChefEq", "Code Chef Équipe", "U_GAS_CHEF_EQ", col1, y);
-            AddBoundEdit(form, p, "lNbMoules", "tNbMoules", "Nb Moule Fonctionnel", "U_GAS_NB_MOULES", col2, y);
+            PlaceEdit(form, createMissing, p, "lChefEq", "tChefEq", "Code Chef Équipe", "U_GAS_CHEF_EQ", col1, y);
+            PlaceEdit(form, createMissing, p, "lNbMoules", "tNbMoules", "Nb Moule Fonctionnel", "U_GAS_NB_MOULES", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lNomChef", "tNomChef", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col1, y);
-            AddBoundEdit(form, p, "lNbVannes", "tNbVannes", "Nb Vanne Fonctionnelle", "U_GAS_NB_VANNES", col2, y);
+            PlaceEdit(form, createMissing, p, "lNomChef", "tNomChef", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col1, y);
+            PlaceEdit(form, createMissing, p, "lNbVannes", "tNbVannes", "Nb Vanne Fonctionnelle", "U_GAS_NB_VANNES", col2, y);
             y += RowStep;
 
-            var cmbQuart = AddBoundCombo(form, p, "lQuart", "cQuart", "Quart", "U_GAS_QUART", col1, y);
-            PopulateShiftCombo(cmbQuart, ProductionUnitType.Conditionnement);
-            AddBoundEdit(form, p, "lPrefChg", "tPrefChg", "Préforme chargée", "U_GAS_PREF_CHARG", col2, y);
+            var cmbQuart = PlaceCombo(form, createMissing, p, "lQuart", "cQuart", "Quart", "U_GAS_QUART", col1, y);
+            if (createMissing && cmbQuart != null) PopulateShiftCombo(cmbQuart, ProductionUnitType.Conditionnement);
+            PlaceEdit(form, createMissing, p, "lPrefChg", "tPrefChg", "Préforme chargée", "U_GAS_PREF_CHARG", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lDateDeb", "tDateDeb", "Date Début", "U_GAS_DATE_DEB", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lPrefSouf", "tPrefSouf", "Préforme Soufflée", "U_GAS_PREF_SOUF", col2, y);
+            PlaceEdit(form, createMissing, p, "lDateDeb", "tDateDeb", "Date Début", "U_GAS_DATE_DEB", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lPrefSouf", "tPrefSouf", "Préforme Soufflée", "U_GAS_PREF_SOUF", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lHeureDeb", "tHeureDeb", "Heure Début", "U_GAS_HEURE_DEB", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lPrefCns", "tPrefCns", "Préforme Conso. Compteur", "U_GAS_PREF_CONSO", col2, y);
+            PlaceEdit(form, createMissing, p, "lHeureDeb", "tHeureDeb", "Heure Début", "U_GAS_HEURE_DEB", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lPrefCns", "tPrefCns", "Préforme Conso. Compteur", "U_GAS_PREF_CONSO", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lDateFin", "tDateFin", "Date Fin", "U_GAS_DATE_FIN", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lBtleSout", "tBtleSout", "Bouteille Soutirée", "U_GAS_BTLE_SOUT", col2, y);
+            PlaceEdit(form, createMissing, p, "lDateFin", "tDateFin", "Date Fin", "U_GAS_DATE_FIN", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBtleSout", "tBtleSout", "Bouteille Soutirée", "U_GAS_BTLE_SOUT", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lHeureFin", "tHeureFin", "Heure Fin", "U_GAS_HEURE_FIN", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lBlocPk", "tBlocPk", "Blocage Produit (Pack)", "U_GAS_BLOCAGE_PK", col2, y);
+            PlaceEdit(form, createMissing, p, "lHeureFin", "tHeureFin", "Heure Fin", "U_GAS_HEURE_FIN", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBlocPk", "tBlocPk", "Blocage Produit (Pack)", "U_GAS_BLOCAGE_PK", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lTotConf", "tTotConf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lEcartPk", "tEcartPk", "Écart Conditionnement", "U_GAS_ECART_PK", col2, y, readOnly: true);
-            y += RowStep + SectionGap;
+            PlaceEdit(form, createMissing, p, "lTotConf", "tTotConf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lEcartPk", "tEcartPk", "Écart Conditionnement", "U_GAS_ECART_PK", col2, y, readOnly: true);
+            y += RowStep + SectionGap + 4;
 
-            AddSectionHeader(form, p, "hSp2", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
-            y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "btnAddInt", "mtxInterf", col1, y, 80);
-            y += SectionGap;
-
-            AddSectionHeader(form, p, "hSp3", "| Gestion du temps de production & TRS / TRG", col1, y);
+            PlaceHeader(form, createMissing, p, "hSp3", "| Gestion du temps de production & TRS / TRG", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lTpsOuv", "tTpsOuv", "Temps d'ouverture (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lTrs", "tTrs", "TRS (%)", "U_GAS_TRS", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lTpsOuv", "tTpsOuv", "Temps d'ouverture (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lTrs", "tTrs", "TRS (%)", "U_GAS_TRS", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lTpsArr", "tTpsArr", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lTrg", "tTrg", "TRG (%)", "U_GAS_TRG", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lTpsArr", "tTpsArr", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lTrg", "tTrg", "TRG (%)", "U_GAS_TRG", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lTpsUtl", "tTpsUtl", "Temps utile (Min)", "U_GAS_TPS_UTILE", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lDebitBon", "tDebitBon", "Débit bon global (u/h)", "U_GAS_DEBIT_BON", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lTpsUtl", "tTpsUtl", "Temps utile (Min)", "U_GAS_TPS_UTILE", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lDebitBon", "tDebitBon", "Débit bon global (u/h)", "U_GAS_DEBIT_BON", col2, y, readOnly: true);
+
+            // Colonne droite : Tableau des interférences
+            int ry = top;
+            PlaceHeader(form, createMissing, p, "hSp2", "| Tableau des interférences (arrêts de production) — multi-lignes", col3, ry);
+            ry += RowStep;
+            PlaceInterferenceMatrix(form, createMissing, p, "btnAddInt", "mtxInterf", col3, ry, 210, rightWidth);
         }
 
-        private void BuildCo2Tab(Form form, int top, int col1, int col2)
+        private void BuildCo2Tab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth)
         {
             const int p = PaneCo2;
             int y = top;
 
-            AddSectionHeader(form, p, "hCo2_1", "| Socle commun — rappel", col1, y);
+            PlaceHeader(form, createMissing, p, "hCo2_1", "| Socle commun — rappel", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lC2Eq", "tC2Eq", "Équipe", "U_GAS_EQUIPE", col1, y);
-            var cmbQuart = AddBoundCombo(form, p, "lC2Qrt", "cC2Qrt", "Quart", "U_GAS_QUART", col2, y);
-            PopulateShiftCombo(cmbQuart, ProductionUnitType.Co2);
+            PlaceEdit(form, createMissing, p, "lC2Eq", "tC2Eq", "Équipe", "U_GAS_EQUIPE", col1, y);
+            var cmbQuart = PlaceCombo(form, createMissing, p, "lC2Qrt", "cC2Qrt", "Quart", "U_GAS_QUART", col2, y);
+            if (createMissing && cmbQuart != null) PopulateShiftCombo(cmbQuart, ProductionUnitType.Co2);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lC2Chef", "tC2Chef", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col1, y);
-            AddBoundEdit(form, p, "lC2Cad", "tC2Cad", "Cadence Opératoire", "U_GAS_CADENCE_OP", col2, y);
+            PlaceEdit(form, createMissing, p, "lC2Chef", "tC2Chef", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col1, y);
+            PlaceEdit(form, createMissing, p, "lC2Cad", "tC2Cad", "Cadence Opératoire", "U_GAS_CADENCE_OP", col2, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hCo2_2", "| Relevés de compteur du quart", col1, y);
+            PlaceHeader(form, createMissing, p, "hCo2_2", "| Relevés de compteur du quart", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lCo2Deb", "tCo2Deb", "Qté début production", "U_GAS_CO2_QTE_DEB", col1, y);
-            AddBoundEdit(form, p, "lCo2Prd", "tCo2Prd", "Quantité produite", "U_GAS_CO2_QTE_PRD", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lCo2Deb", "tCo2Deb", "Qté début production", "U_GAS_CO2_QTE_DEB", col1, y);
+            PlaceEdit(form, createMissing, p, "lCo2Prd", "tCo2Prd", "Quantité produite", "U_GAS_CO2_QTE_PRD", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lCo2Fin", "tCo2Fin", "Qté fin production", "U_GAS_CO2_QTE_FIN", col1, y);
-            AddBoundEdit(form, p, "lCo2Stk", "tCo2Stk", "Quantité stockée", "U_GAS_CO2_QTE_STK", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lCo2Fin", "tCo2Fin", "Qté fin production", "U_GAS_CO2_QTE_FIN", col1, y);
+            PlaceEdit(form, createMissing, p, "lCo2Stk", "tCo2Stk", "Quantité stockée", "U_GAS_CO2_QTE_STK", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lCo2Cyc", "tCo2Cyc", "Cycle de production", "U_GAS_CO2_CYCLE", col1, y);
+            PlaceEdit(form, createMissing, p, "lCo2Cyc", "tCo2Cyc", "Cycle de production", "U_GAS_CO2_CYCLE", col1, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hCo2_3", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
-            y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntCo2", "mIntCo2", col1, y, 85);
-            y += SectionGap;
+            PlaceTimeManagementBlock(form, createMissing, p, "Co2", col1, col2, y);
 
-            y = BuildTimeManagementBlock(form, p, "Co2", col1, col2, y);
+            // Colonne droite : Tableau des interférences
+            int ry = top;
+            PlaceHeader(form, createMissing, p, "hCo2_3", "| Tableau des interférences (arrêts de production) — multi-lignes", col3, ry);
+            ry += RowStep;
+            PlaceInterferenceMatrix(form, createMissing, p, "bIntCo2", "mIntCo2", col3, ry, 210, rightWidth);
         }
 
-        private void BuildPlasturgieTab(Form form, int top, int col1, int col2)
+        private void BuildPlasturgieTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth)
         {
             const int p = PanePlasturgie;
             int y = top;
 
-            AddSectionHeader(form, p, "hPl1", "| Identification et conditionnement", col1, y);
+            PlaceHeader(form, createMissing, p, "hPl1", "| Identification et conditionnement", col1, y);
             y += RowStep;
 
-            var cmbType = AddBoundCombo(form, p, "lPlType", "cPlType", "Type (Bouchon/Préforme)", "U_GAS_PL_TYPE", col1, y);
-            cmbType.ValidValues.Add("PREFORME", "Préforme");
-            cmbType.ValidValues.Add("BOUCHON", "Bouchon");
-            AddBoundEdit(form, p, "lPlQteU", "tPlQteU", "Qté par unité stockage", "U_GAS_PL_QTE_UNIT", col2, y);
+            var cmbType = PlaceCombo(form, createMissing, p, "lPlType", "cPlType", "Type (Bouchon/Préforme)", "U_GAS_PL_TYPE", col1, y);
+            if (createMissing && cmbType != null)
+            {
+                cmbType.ValidValues.Add("PREFORME", "Préforme");
+                cmbType.ValidValues.Add("BOUCHON", "Bouchon");
+            }
+            PlaceEdit(form, createMissing, p, "lPlQteU", "tPlQteU", "Qté par unité stockage", "U_GAS_PL_QTE_UNIT", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlCoul", "tPlCoul", "Couleur", "U_GAS_PL_COULEUR", col1, y);
-            AddBoundEdit(form, p, "lPlDeb", "tPlDeb", "N° 1er carton/caisse/BB", "U_GAS_PL_NUM_DEB", col2, y);
+            PlaceEdit(form, createMissing, p, "lPlCoul", "tPlCoul", "Couleur", "U_GAS_PL_COULEUR", col1, y);
+            PlaceEdit(form, createMissing, p, "lPlDeb", "tPlDeb", "N° 1er carton/caisse/BB", "U_GAS_PL_NUM_DEB", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlGram", "tPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, y);
-            AddBoundEdit(form, p, "lPlFin", "tPlFin", "N° dernier carton/caisse/BB", "U_GAS_PL_NUM_FIN", col2, y);
+            PlaceEdit(form, createMissing, p, "lPlGram", "tPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, y);
+            PlaceEdit(form, createMissing, p, "lPlFin", "tPlFin", "N° dernier carton/caisse/BB", "U_GAS_PL_NUM_FIN", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlLot", "tPlLot", "Numéro de lot matière", "U_GAS_PL_LOT_MAT", col1, y);
-            var cmbStock = AddBoundCombo(form, p, "lPlStck", "cPlStck", "Stockage", "U_GAS_PL_STOCKAGE", col2, y);
-            cmbStock.ValidValues.Add("CARTON", "Carton");
-            cmbStock.ValidValues.Add("CAISSE", "Caisse");
-            cmbStock.ValidValues.Add("BIGBAG", "Big bag");
+            PlaceEdit(form, createMissing, p, "lPlLot", "tPlLot", "Numéro de lot matière", "U_GAS_PL_LOT_MAT", col1, y);
+            var cmbStock = PlaceCombo(form, createMissing, p, "lPlStck", "cPlStck", "Stockage", "U_GAS_PL_STOCKAGE", col2, y);
+            if (createMissing && cmbStock != null)
+            {
+                cmbStock.ValidValues.Add("CARTON", "Carton");
+                cmbStock.ValidValues.Add("CAISSE", "Caisse");
+                cmbStock.ValidValues.Add("BIGBAG", "Big bag");
+            }
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hPl2", "| Champs calculés", col1, y);
+            PlaceHeader(form, createMissing, p, "hPl2", "| Champs calculés", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlNb", "tPlNb", "Nombre de cartons/caisses", "U_GAS_PL_NB_UNIT", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lPlPrd", "tPlPrd", "Quantité produite", "U_GAS_PL_QTE_PRD", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lPlNb", "tPlNb", "Nombre de cartons/caisses", "U_GAS_PL_NB_UNIT", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lPlPrd", "tPlPrd", "Quantité produite", "U_GAS_PL_QTE_PRD", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlQFin", "tPlQFin", "Quantité fin production", "U_GAS_PL_QTE_FIN", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lPlQFin", "tPlQFin", "Quantité fin production", "U_GAS_PL_QTE_FIN", col1, y, readOnly: true);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hPl3", "| Production et performance", col1, y);
+            PlaceHeader(form, createMissing, p, "hPl3", "| Production et performance", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlCad", "tPlCad", "Cadence opératoire", "U_GAS_PL_CADENCE", col1, y);
-            AddBoundEdit(form, p, "lPlCptD", "tPlCptD", "Compteur début", "U_GAS_PL_CPT_DEB", col2, y);
+            PlaceEdit(form, createMissing, p, "lPlCad", "tPlCad", "Cadence opératoire", "U_GAS_PL_CADENCE", col1, y);
+            PlaceEdit(form, createMissing, p, "lPlCptD", "tPlCptD", "Compteur début", "U_GAS_PL_CPT_DEB", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlCptF", "tPlCptF", "Compteur fin", "U_GAS_PL_CPT_FIN", col1, y);
+            PlaceEdit(form, createMissing, p, "lPlCptF", "tPlCptF", "Compteur fin", "U_GAS_PL_CPT_FIN", col1, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hPl4", "| Pertes matière (Kg)", col1, y);
+            PlaceHeader(form, createMissing, p, "hPl4", "| Pertes matière (Kg)", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlPrg", "tPlPrg", "Purge matière (Kg)", "U_GAS_PL_PURGE_KG", col1, y);
-            AddBoundEdit(form, p, "lPlTrie", "tPlTrie", "Produit trié (Kg)", "U_GAS_PL_TRIE_KG", col2, y);
+            PlaceEdit(form, createMissing, p, "lPlPrg", "tPlPrg", "Purge matière (Kg)", "U_GAS_PL_PURGE_KG", col1, y);
+            PlaceEdit(form, createMissing, p, "lPlTrie", "tPlTrie", "Produit trié (Kg)", "U_GAS_PL_TRIE_KG", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lPlDech", "tPlDech", "Déchet (Kg)", "U_GAS_PL_DECHET_KG", col1, y);
-            AddBoundEdit(form, p, "lPlSilo", "tPlSilo", "Quantité silo (Kg)", "U_GAS_PL_SILO_KG", col2, y);
-            y += RowStep + SectionGap;
+            PlaceEdit(form, createMissing, p, "lPlDech", "tPlDech", "Déchet (Kg)", "U_GAS_PL_DECHET_KG", col1, y);
+            PlaceEdit(form, createMissing, p, "lPlSilo", "tPlSilo", "Quantité silo (Kg)", "U_GAS_PL_SILO_KG", col2, y);
 
-            AddSectionHeader(form, p, "hPl5", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
-            y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntPl", "mIntPl", col1, y, 52);
-            y += SectionGap;
+            // Colonne droite : Tableau des interférences + Gestion du temps
+            int ry = top;
+            PlaceHeader(form, createMissing, p, "hPl5", "| Tableau des interférences (arrêts de production) — multi-lignes", col3, ry);
+            ry += RowStep;
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntPl", "mIntPl", col3, ry, 165, rightWidth);
+            ry += SectionGap + 4;
 
-            BuildTimeManagementBlock(form, p, "Pl", col1, col2, y);
+            PlaceTimeManagementBlock(form, createMissing, p, "Pl", col3, col3 + ColGap, ry);
         }
 
-        private void BuildBgTab(Form form, int top, int col1, int col2)
+        private void BuildBgTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth)
         {
             const int p = PaneBg;
             int y = top;
-            int col3 = col2 + 325;
 
-            // Colonne gauche/centre : champs BG (tient en ~360px de haut)
-            AddSectionHeader(form, p, "hBg1", "| Identification du quart", col1, y);
+            PlaceHeader(form, createMissing, p, "hBg1", "| Identification du quart", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgLig", "tBgLig", "Ligne", "U_GAS_BG_LIGNE", col1, y);
-            AddBoundEdit(form, p, "lBgFmt", "tBgFmt", "Format", "U_GAS_BG_FORMAT", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgLig", "tBgLig", "Ligne", "U_GAS_BG_LIGNE", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgFmt", "tBgFmt", "Format", "U_GAS_BG_FORMAT", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgJour", "tBgJour", "Jour", "U_GAS_BG_JOUR", col1, y, readOnly: true);
-            AddBoundEdit(form, p, "lBgPrfT", "tBgPrfT", "Type de préforme", "U_GAS_BG_PREF_TYP", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgJour", "tBgJour", "Jour", "U_GAS_BG_JOUR", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgPrfT", "tBgPrfT", "Type de préforme", "U_GAS_BG_PREF_TYP", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgCode", "tBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, y);
-            AddBoundEdit(form, p, "lBgBchT", "tBgBchT", "Type de bouchon", "U_GAS_BG_BOUC_TYP", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgCode", "tBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgBchT", "tBgBchT", "Type de bouchon", "U_GAS_BG_BOUC_TYP", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgProd", "tBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgProd", "tBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, y, readOnly: true);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hBg3", "| Paramètres de ligne", col1, y);
+            PlaceHeader(form, createMissing, p, "hBg3", "| Paramètres de ligne", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgLot", "tBgLot", "N° de Lot", "U_GAS_BG_LOT", col1, y);
-            AddBoundEdit(form, p, "lBgMoul", "tBgMoul", "Nombre de moules", "U_GAS_BG_MOULES", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgLot", "tBgLot", "N° de Lot", "U_GAS_BG_LOT", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgMoul", "tBgMoul", "Nombre de moules", "U_GAS_BG_MOULES", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgCad", "tBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, y);
-            AddBoundEdit(form, p, "lBgCont", "tBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgCad", "tBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgCont", "tBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgVan", "tBgVan", "Nombre de vannes", "U_GAS_BG_VANNES", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgVan", "tBgVan", "Nombre de vannes", "U_GAS_BG_VANNES", col1, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hBg4", "| Réalisation du quart", col1, y);
+            PlaceHeader(form, createMissing, p, "hBg4", "| Réalisation du quart", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgPal", "tBgPal", "Total Palette", "U_GAS_BG_PALETTES", col1, y);
-            AddBoundEdit(form, p, "lBgReb", "tBgReb", "Rebut production (Btle)", "U_GAS_BG_REBUT", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgPal", "tBgPal", "Total Palette", "U_GAS_BG_PALETTES", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgReb", "tBgReb", "Rebut production (Btle)", "U_GAS_BG_REBUT", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgVrac", "tBgVrac", "Pack vrac", "U_GAS_BG_VRAC", col1, y);
-            AddBoundEdit(form, p, "lBgTotP", "tBgTotP", "Total Pack", "U_GAS_BG_TOT_PK", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgVrac", "tBgVrac", "Pack vrac", "U_GAS_BG_VRAC", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgTotP", "tBgTotP", "Total Pack", "U_GAS_BG_TOT_PK", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgLabo", "tBgLabo", "Échantillon Labo (Btle)", "U_GAS_BG_LABO", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgLabo", "tBgLabo", "Échantillon Labo (Btle)", "U_GAS_BG_LABO", col1, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hBg5", "| Consommation de matières premières", col1, y);
+            PlaceHeader(form, createMissing, p, "hBg5", "| Consommation de matières premières", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgPrfC", "tBgPrfC", "Préforme consommée (u)", "U_GAS_BG_PREF_CONSO", col1, y);
-            AddBoundEdit(form, p, "lBgCo2", "tBgCo2", "CO2 consommé (Kg)", "U_GAS_BG_CO2_KG", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgPrfC", "tBgPrfC", "Préforme consommée (u)", "U_GAS_BG_PREF_CONSO", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgCo2", "tBgCo2", "CO2 consommé (Kg)", "U_GAS_BG_CO2_KG", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgBchC", "tBgBchC", "Bouchon consommé (u)", "U_GAS_BG_BOUC_CONSO", col1, y);
-            AddBoundEdit(form, p, "lBgFlmR", "tBgFlmR", "Film rétractable (Kg)", "U_GAS_BG_FILM_RET", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgBchC", "tBgBchC", "Bouchon consommé (u)", "U_GAS_BG_BOUC_CONSO", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgFlmR", "tBgFlmR", "Film rétractable (Kg)", "U_GAS_BG_FILM_RET", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgEtiC", "tBgEtiC", "Étiquette consommée (u)", "U_GAS_BG_ETIQ_CONSO", col1, y);
-            AddBoundEdit(form, p, "lBgFlmE", "tBgFlmE", "Film étirable (Kg)", "U_GAS_BG_FILM_ETI", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgEtiC", "tBgEtiC", "Étiquette consommée (u)", "U_GAS_BG_ETIQ_CONSO", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgFlmE", "tBgFlmE", "Film étirable (Kg)", "U_GAS_BG_FILM_ETI", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lBgBois", "tBgBois", "Boisson soutirée (L)", "U_GAS_BG_BOIS_L", col1, y);
-            AddBoundEdit(form, p, "lBgColl", "tBgColl", "Colle consommée (u)", "U_GAS_BG_COLLE_U", col2, y);
-            y += RowStep + SectionGap;
+            PlaceEdit(form, createMissing, p, "lBgBois", "tBgBois", "Boisson soutirée (L)", "U_GAS_BG_BOIS_L", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgColl", "tBgColl", "Colle consommée (u)", "U_GAS_BG_COLLE_U", col2, y);
 
-            AddSectionHeader(form, p, "hBg6", "| Déclaration des déchets de production (Kg)", col1, y);
-            y += RowStep;
-
-            AddBoundEdit(form, p, "lBgDecP", "tBgDecP", "Déchet Préformes (Kg)", "U_GAS_BG_DEC_PREF", col1, y);
-            AddBoundEdit(form, p, "lBgDecC", "tBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col2, y);
-            y += RowStep;
-
-            AddBoundEdit(form, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles vides (Kg)", "U_GAS_BG_DEC_BVID", col1, y);
-
-            // Colonne droite : Tableau des interférences + Gestion du temps (évite tout débordement vertical)
+            // Colonne droite : Tableau des interférences + Gestion du temps + Déchets
             int ry = top;
-            AddSectionHeader(form, p, "hBg2", "| Tableau des interférences — multi-lignes", col3, ry);
+            PlaceHeader(form, createMissing, p, "hBg2", "| Tableau des interférences — multi-lignes", col3, ry);
             ry += RowStep;
-            ry = BuildInterferenceMatrix(form, p, "bIntBg", "mIntBg", col3, ry, 130, 560);
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntBg", "mIntBg", col3, ry, 130, rightWidth);
             ry += SectionGap + 4;
 
-            BuildTimeManagementSingleCol(form, p, "Bg", col3, ry);
+            ry = PlaceTimeManagementBlock(form, createMissing, p, "Bg", col3, col3 + ColGap, ry);
+            ry += SectionGap;
+
+            PlaceHeader(form, createMissing, p, "hBg6", "| Déclaration des déchets de production (Kg)", col3, ry);
+            ry += RowStep;
+
+            PlaceEdit(form, createMissing, p, "lBgDecP", "tBgDecP", "Déchet Préformes (Kg)", "U_GAS_BG_DEC_PREF", col3, ry);
+            PlaceEdit(form, createMissing, p, "lBgDecC", "tBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col3 + ColGap, ry);
+            ry += RowStep;
+
+            PlaceEdit(form, createMissing, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles vides (Kg)", "U_GAS_BG_DEC_BVID", col3, ry);
         }
 
-        private void BuildSiroperieTab(Form form, int top, int col1, int col2)
+        private void BuildSiroperieTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth)
         {
             const int p = PaneSiroperie;
             int y = top;
-            int col3 = col2 + 325;
 
-            // Colonne gauche/centre : Identification + Paramètres process + Réalisation (~290px de haut)
-            AddSectionHeader(form, p, "hSi1", "| Identification de la préparation", col1, y);
+            PlaceHeader(form, createMissing, p, "hSi1", "| Identification de la préparation", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiCuve", "tSiCuve", "N° de cuve", "U_GAS_SI_CUVE", col1, y);
-            AddBoundEdit(form, p, "lSiLot", "tSiLot", "N° de lot sirop", "U_GAS_SI_LOT", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiCuve", "tSiCuve", "N° de cuve", "U_GAS_SI_CUVE", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiLot", "tSiLot", "N° de lot sirop", "U_GAS_SI_LOT", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiProd", "tSiProd", "Produit", "U_GAS_SI_PRODUIT", col1, y, readOnly: true);
-            var cmbType = AddBoundCombo(form, p, "lSiType", "cSiType", "Type de sirop", "U_GAS_SI_TYPE", col2, y);
-            cmbType.ValidValues.Add("SIMPLE", "Simple");
-            cmbType.ValidValues.Add("COMPOSE", "Composé");
+            PlaceEdit(form, createMissing, p, "lSiProd", "tSiProd", "Produit", "U_GAS_SI_PRODUIT", col1, y, readOnly: true);
+            var cmbType = PlaceCombo(form, createMissing, p, "lSiType", "cSiType", "Type de sirop", "U_GAS_SI_TYPE", col2, y);
+            if (createMissing && cmbType != null)
+            {
+                cmbType.ValidValues.Add("SIMPLE", "Simple");
+                cmbType.ValidValues.Add("COMPOSE", "Composé");
+            }
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiTech", "tSiTech", "Technicien", "U_GAS_SI_TECH", col1, y);
-            AddBoundEdit(form, p, "lSiEq", "tSiEq", "Équipe fabrication", "U_GAS_SI_EQUIPE", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiTech", "tSiTech", "Technicien", "U_GAS_SI_TECH", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiEq", "tSiEq", "Équipe fabrication", "U_GAS_SI_EQUIPE", col2, y);
             y += RowStep;
 
-            var cmbSiQ = AddBoundCombo(form, p, "lSiQrt", "cSiQrt", "Quart fabrication", "U_GAS_SI_QUART", col1, y);
-            PopulateShiftCombo(cmbSiQ, ProductionUnitType.Siroperie);
-            AddBoundEdit(form, p, "lSiNbU", "tSiNbU", "Nb unités fabriquées", "U_GAS_SI_NB_UNIT", col2, y);
+            var cmbSiQ = PlaceCombo(form, createMissing, p, "lSiQrt", "cSiQrt", "Quart fabrication", "U_GAS_SI_QUART", col1, y);
+            if (createMissing && cmbSiQ != null) PopulateShiftCombo(cmbSiQ, ProductionUnitType.Siroperie);
+            PlaceEdit(form, createMissing, p, "lSiNbU", "tSiNbU", "Nb unités fabriquées", "U_GAS_SI_NB_UNIT", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiHFD", "tSiHFD", "Début fabrication", "U_GAS_SI_H_FAB_D", col1, y);
-            AddBoundEdit(form, p, "lSiHFF", "tSiHFF", "Fin fabrication", "U_GAS_SI_H_FAB_F", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiHFD", "tSiHFD", "Début fabrication", "U_GAS_SI_H_FAB_D", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiHFF", "tSiHFF", "Fin fabrication", "U_GAS_SI_H_FAB_F", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiHPD", "tSiHPD", "Début pasteurisation", "U_GAS_SI_H_PAS_D", col1, y);
-            AddBoundEdit(form, p, "lSiHPF", "tSiHPF", "Fin pasteurisation", "U_GAS_SI_H_PAS_F", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiHPD", "tSiHPD", "Début pasteurisation", "U_GAS_SI_H_PAS_D", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiHPF", "tSiHPF", "Fin pasteurisation", "U_GAS_SI_H_PAS_F", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiHMD", "tSiHMD", "Début mélange", "U_GAS_SI_H_MEL_D", col1, y);
-            AddBoundEdit(form, p, "lSiHMF", "tSiHMF", "Fin mélange", "U_GAS_SI_H_MEL_F", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiHMD", "tSiHMD", "Début mélange", "U_GAS_SI_H_MEL_D", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiHMF", "tSiHMF", "Fin mélange", "U_GAS_SI_H_MEL_F", col2, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hSi3", "| Paramètres process", col1, y);
+            PlaceHeader(form, createMissing, p, "hSi3", "| Paramètres process", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiBrxS", "tSiBrxS", "Brix sirop simple (°Bx)", "U_GAS_SI_BRIX_S", col1, y);
-            AddBoundEdit(form, p, "lSiTemp", "tSiTemp", "Temp. dissolution (°C)", "U_GAS_SI_TEMP_DIS", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiBrxS", "tSiBrxS", "Brix sirop simple (°Bx)", "U_GAS_SI_BRIX_S", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiTemp", "tSiTemp", "Temp. dissolution (°C)", "U_GAS_SI_TEMP_DIS", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiBrxF", "tSiBrxF", "Brix sirop fini (°Bx)", "U_GAS_SI_BRIX_F", col1, y);
-            AddBoundEdit(form, p, "lSiTpsD", "tSiTpsD", "Temps dissolution (Min)", "U_GAS_SI_TPS_DIS", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiBrxF", "tSiBrxF", "Brix sirop fini (°Bx)", "U_GAS_SI_BRIX_F", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiTpsD", "tSiTpsD", "Temps dissolution (Min)", "U_GAS_SI_TPS_DIS", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiPh", "tSiPh", "pH sirop fini", "U_GAS_SI_PH", col1, y);
-            AddBoundEdit(form, p, "lSiDens", "tSiDens", "Densité sirop fini (kg/L)", "U_GAS_SI_DENSITE", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiPh", "tSiPh", "pH sirop fini", "U_GAS_SI_PH", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiDens", "tSiDens", "Densité sirop fini (kg/L)", "U_GAS_SI_DENSITE", col2, y);
             y += RowStep + SectionGap;
 
-            AddSectionHeader(form, p, "hSi4", "| Réalisation de la préparation", col1, y);
+            PlaceHeader(form, createMissing, p, "hSi4", "| Réalisation de la préparation", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiVolS", "tSiVolS", "Vol. sirop simple (L)", "U_GAS_SI_VOL_SIMP", col1, y);
-            AddBoundEdit(form, p, "lSiVolT", "tSiVolT", "Volume transféré (L)", "U_GAS_SI_VOL_TR", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiVolS", "tSiVolS", "Vol. sirop simple (L)", "U_GAS_SI_VOL_SIMP", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiVolT", "tSiVolT", "Volume transféré (L)", "U_GAS_SI_VOL_TR", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiEauD", "tSiEauD", "Eau dilution (L)", "U_GAS_SI_VOL_DIL", col1, y);
-            AddBoundEdit(form, p, "lSiVRes", "tSiVRes", "Vol. résiduel cuve (L)", "U_GAS_SI_VOL_RES", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiEauD", "tSiEauD", "Eau dilution (L)", "U_GAS_SI_VOL_DIL", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiVRes", "tSiVRes", "Vol. résiduel cuve (L)", "U_GAS_SI_VOL_RES", col2, y);
             y += RowStep;
 
-            AddBoundEdit(form, p, "lSiVolF", "tSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, y);
-            AddBoundEdit(form, p, "lSiPert", "tSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiVolF", "tSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiPert", "tSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, y);
 
-            // Colonne droite : Matières premières + Interférences + Gestion du temps (~330px de haut)
+            // Colonne droite : Matières premières + Interférences + Gestion du temps
             int ry = top;
-            AddSectionHeader(form, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col3, ry);
+            PlaceHeader(form, createMissing, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col3, ry);
             ry += RowStep;
-            ry = BuildSiroperieMpMatrix(form, p, col3, ry, 85, 560);
+            ry = PlaceSiroperieMpMatrix(form, createMissing, p, col3, ry, 85, rightWidth);
             ry += SectionGap;
 
-            AddSectionHeader(form, p, "hSi5", "| Tableau des interférences — multi-lignes", col3, ry);
+            PlaceHeader(form, createMissing, p, "hSi5", "| Tableau des interférences — multi-lignes", col3, ry);
             ry += RowStep;
-            ry = BuildInterferenceMatrix(form, p, "bIntSir", "mIntSir", col3, ry, 85, 560);
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntSir", "mIntSir", col3, ry, 85, rightWidth);
             ry += SectionGap;
 
-            BuildTimeManagementSingleCol(form, p, "Sir", col3, ry);
+            PlaceTimeManagementBlock(form, createMissing, p, "Sir", col3, col3 + ColGap, ry);
         }
 
-        private int BuildTimeManagementBlock(Form form, int pane, string prefix, int col1, int col2, int y)
+        private int PlaceTimeManagementBlock(Form form, bool createMissing, int pane, string prefix, int col1, int col2, int y)
         {
-            AddSectionHeader(form, pane, $"hTm{prefix}", "| Gestion du temps de production", col1, y);
+            PlaceHeader(form, createMissing, pane, $"hTm{prefix}", "| Gestion du temps de production", col1, y);
             y += RowStep;
 
-            AddBoundEdit(form, pane, $"lTO{prefix}", $"tTO{prefix}", "Temps de fonctionnement (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
-            AddBoundEdit(form, pane, $"lTU{prefix}", $"tTU{prefix}", "Temps utile (Min)", "U_GAS_TPS_UTILE", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTO{prefix}", $"tTO{prefix}", "Temps de fonctionnement (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTU{prefix}", $"tTU{prefix}", "Temps utile (Min)", "U_GAS_TPS_UTILE", col2, y, readOnly: true);
             y += RowStep;
 
-            AddBoundEdit(form, pane, $"lTA{prefix}", $"tTA{prefix}", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
-            AddBoundEdit(form, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte de vitesse (Min)", "U_GAS_PERTE_VIT", col2, y, readOnly: true);
-            return y + RowStep;
-        }
-
-        private int BuildTimeManagementSingleCol(Form form, int pane, string prefix, int left, int y)
-        {
-            AddSectionHeader(form, pane, $"hTm{prefix}", "| Gestion du temps de production", left, y);
-            y += RowStep;
-
-            AddBoundEdit(form, pane, $"lTO{prefix}", $"tTO{prefix}", "Temps de fonctionnement (Min)", "U_GAS_TPS_OUV", left, y, readOnly: true);
-            y += RowStep;
-            AddBoundEdit(form, pane, $"lTU{prefix}", $"tTU{prefix}", "Temps utile (Min)", "U_GAS_TPS_UTILE", left, y, readOnly: true);
-            y += RowStep;
-            AddBoundEdit(form, pane, $"lTA{prefix}", $"tTA{prefix}", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", left, y, readOnly: true);
-            y += RowStep;
-            AddBoundEdit(form, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte de vitesse (Min)", "U_GAS_PERTE_VIT", left, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTA{prefix}", $"tTA{prefix}", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte de vitesse (Min)", "U_GAS_PERTE_VIT", col2, y, readOnly: true);
             return y + RowStep;
         }
 
@@ -858,21 +886,30 @@ namespace Gaselia.Gpao.SapAddon.Forms
             folder.GroupWith(groupWithUid);
         }
 
-        private static void AddSectionHeader(Form form, int pane, string uid, string title, int left, int top)
+        private static void PlaceHeader(Form form, bool createMissing, int pane, string uid, string title, int left, int top)
         {
-            var item = form.Items.Add(uid, BoFormItemTypes.it_STATIC);
-            item.FromPane = pane;
-            item.ToPane = pane;
+            Item item;
+            if (createMissing)
+            {
+                item = form.Items.Add(uid, BoFormItemTypes.it_STATIC);
+                item.FromPane = pane;
+                item.ToPane = pane;
+                item.TextStyle = 1; // Bold
+                ((StaticText)item.Specific).Caption = title;
+            }
+            else
+            {
+                item = form.Items.Item(uid);
+            }
             item.Left = left;
             item.Top = top;
             item.Width = 520;
             item.Height = 15;
-            item.TextStyle = 1; // Bold
-            ((StaticText)item.Specific).Caption = title;
         }
 
-        private static EditText AddBoundEdit(
+        private static EditText PlaceEdit(
             Form form,
+            bool createMissing,
             int pane,
             string lblUid,
             string txtUid,
@@ -882,31 +919,44 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int top,
             bool readOnly = false)
         {
-            var lblItem = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
-            lblItem.FromPane = pane;
-            lblItem.ToPane = pane;
+            Item lblItem;
+            Item txtItem;
+            if (createMissing)
+            {
+                lblItem = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
+                lblItem.FromPane = pane;
+                lblItem.ToPane = pane;
+                ((StaticText)lblItem.Specific).Caption = caption;
+
+                txtItem = form.Items.Add(txtUid, BoFormItemTypes.it_EDIT);
+                txtItem.FromPane = pane;
+                txtItem.ToPane = pane;
+                txtItem.Enabled = !readOnly;
+            }
+            else
+            {
+                lblItem = form.Items.Item(lblUid);
+                txtItem = form.Items.Item(txtUid);
+            }
+
             lblItem.Left = left;
             lblItem.Top = top;
-            lblItem.Width = 175;
+            lblItem.Width = LabelWidth;
             lblItem.Height = 14;
-            ((StaticText)lblItem.Specific).Caption = caption;
 
-            var txtItem = form.Items.Add(txtUid, BoFormItemTypes.it_EDIT);
-            txtItem.FromPane = pane;
-            txtItem.ToPane = pane;
-            txtItem.Left = left + 180;
+            txtItem.Left = left + EditOffset;
             txtItem.Top = top;
-            txtItem.Width = 130;
+            txtItem.Width = EditWidth;
             txtItem.Height = 14;
-            txtItem.Enabled = !readOnly;
 
             var edit = (EditText)txtItem.Specific;
-            edit.DataBind.SetBound(true, "OIGN", udfAlias);
+            if (createMissing) edit.DataBind.SetBound(true, "OIGN", udfAlias);
             return edit;
         }
 
-        private static ComboBox AddBoundCombo(
+        private static ComboBox PlaceCombo(
             Form form,
+            bool createMissing,
             int pane,
             string lblUid,
             string cmbUid,
@@ -915,110 +965,152 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int left,
             int top)
         {
-            var lblItem = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
-            lblItem.FromPane = pane;
-            lblItem.ToPane = pane;
+            Item lblItem;
+            Item cmbItem;
+            if (createMissing)
+            {
+                lblItem = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
+                lblItem.FromPane = pane;
+                lblItem.ToPane = pane;
+                ((StaticText)lblItem.Specific).Caption = caption;
+
+                cmbItem = form.Items.Add(cmbUid, BoFormItemTypes.it_COMBO_BOX);
+                cmbItem.FromPane = pane;
+                cmbItem.ToPane = pane;
+            }
+            else
+            {
+                lblItem = form.Items.Item(lblUid);
+                cmbItem = form.Items.Item(cmbUid);
+            }
+
             lblItem.Left = left;
             lblItem.Top = top;
-            lblItem.Width = 175;
+            lblItem.Width = LabelWidth;
             lblItem.Height = 14;
-            ((StaticText)lblItem.Specific).Caption = caption;
 
-            var cmbItem = form.Items.Add(cmbUid, BoFormItemTypes.it_COMBO_BOX);
-            cmbItem.FromPane = pane;
-            cmbItem.ToPane = pane;
-            cmbItem.Left = left + 180;
+            cmbItem.Left = left + EditOffset;
             cmbItem.Top = top;
-            cmbItem.Width = 130;
+            cmbItem.Width = EditWidth;
             cmbItem.Height = 14;
 
             var combo = (ComboBox)cmbItem.Specific;
-            combo.DataBind.SetBound(true, "OIGN", udfAlias);
+            if (createMissing) combo.DataBind.SetBound(true, "OIGN", udfAlias);
             return combo;
         }
 
-        private static int BuildInterferenceMatrix(Form form, int pane, string btnUid, string mtxUid, int left, int top, int height, int width = 640)
+        private static int PlaceInterferenceMatrix(Form form, bool createMissing, int pane, string btnUid, string mtxUid, int left, int top, int height, int width)
         {
-            EnsureUserDataSource(form, "udIntLine", BoDataType.dt_SHORT_NUMBER, 5);
-            EnsureUserDataSource(form, "udIntMach", BoDataType.dt_SHORT_TEXT, 50);
-            EnsureUserDataSource(form, "udIntDeb", BoDataType.dt_SHORT_TEXT, 5);
-            EnsureUserDataSource(form, "udIntFin", BoDataType.dt_SHORT_TEXT, 5);
-            EnsureUserDataSource(form, "udIntCat", BoDataType.dt_SHORT_TEXT, 25);
-            EnsureUserDataSource(form, "udIntLib", BoDataType.dt_SHORT_TEXT, 254);
-            EnsureUserDataSource(form, "udIntDur", BoDataType.dt_QUANTITY, 15);
-            EnsureUserDataSource(form, "udIntGmao", BoDataType.dt_SHORT_TEXT, 30);
+            Item btn;
+            Item mtxItem;
+            if (createMissing)
+            {
+                EnsureUserDataSource(form, "udIntLine", BoDataType.dt_SHORT_NUMBER, 5);
+                EnsureUserDataSource(form, "udIntMach", BoDataType.dt_SHORT_TEXT, 50);
+                EnsureUserDataSource(form, "udIntDeb", BoDataType.dt_SHORT_TEXT, 5);
+                EnsureUserDataSource(form, "udIntFin", BoDataType.dt_SHORT_TEXT, 5);
+                EnsureUserDataSource(form, "udIntCat", BoDataType.dt_SHORT_TEXT, 25);
+                EnsureUserDataSource(form, "udIntLib", BoDataType.dt_SHORT_TEXT, 254);
+                EnsureUserDataSource(form, "udIntDur", BoDataType.dt_QUANTITY, 15);
+                EnsureUserDataSource(form, "udIntGmao", BoDataType.dt_SHORT_TEXT, 30);
 
-            var btn = form.Items.Add(btnUid, BoFormItemTypes.it_BUTTON);
-            btn.FromPane = pane;
-            btn.ToPane = pane;
+                btn = form.Items.Add(btnUid, BoFormItemTypes.it_BUTTON);
+                btn.FromPane = pane;
+                btn.ToPane = pane;
+                ((Button)btn.Specific).Caption = "+ Interférence";
+
+                mtxItem = form.Items.Add(mtxUid, BoFormItemTypes.it_MATRIX);
+                mtxItem.FromPane = pane;
+                mtxItem.ToPane = pane;
+            }
+            else
+            {
+                btn = form.Items.Item(btnUid);
+                mtxItem = form.Items.Item(mtxUid);
+            }
+
             btn.Left = left;
             btn.Top = top;
             btn.Width = 120;
             btn.Height = 15;
-            ((Button)btn.Specific).Caption = "+ Interférence";
 
-            var mtxItem = form.Items.Add(mtxUid, BoFormItemTypes.it_MATRIX);
-            mtxItem.FromPane = pane;
-            mtxItem.ToPane = pane;
             mtxItem.Left = left;
             mtxItem.Top = top + 18;
             mtxItem.Width = width;
             mtxItem.Height = height;
 
-            var mtx = (Matrix)mtxItem.Specific;
-            AddMatrixCol(mtx, "colLine", "#", 25, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
-            AddMatrixCol(mtx, "colMach", "Machine", 95, "udIntMach", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colDeb", "Début", 45, "udIntDeb", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colFin", "Fin", 45, "udIntFin", BoFormItemTypes.it_EDIT, editable: true);
-            var catCol = AddMatrixCol(mtx, "colCat", "Catégorie", 100, "udIntCat", BoFormItemTypes.it_COMBO_BOX, editable: true);
-            catCol.ValidValues.Add("1", "Temps non requis");
-            catCol.ValidValues.Add("2", "Panne");
-            catCol.ValidValues.Add("3", "Réglage");
-            catCol.ValidValues.Add("4", "Changement");
-            catCol.ValidValues.Add("5", "Attente");
-            catCol.ValidValues.Add("6", "Manque matière");
-            AddMatrixCol(mtx, "colLib", "Libellé", 160, "udIntLib", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colDur", "Durée", 45, "udIntDur", BoFormItemTypes.it_EDIT, editable: false);
-            AddMatrixCol(mtx, "colGmao", "N° GMAO", 60, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
+            if (createMissing)
+            {
+                var mtx = (Matrix)mtxItem.Specific;
+                AddMatrixCol(mtx, "colLine", "#", 25, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
+                AddMatrixCol(mtx, "colMach", "Machine", 95, "udIntMach", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colDeb", "Début", 45, "udIntDeb", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colFin", "Fin", 45, "udIntFin", BoFormItemTypes.it_EDIT, editable: true);
+                var catCol = AddMatrixCol(mtx, "colCat", "Catégorie", 100, "udIntCat", BoFormItemTypes.it_COMBO_BOX, editable: true);
+                catCol.ValidValues.Add("1", "Temps non requis");
+                catCol.ValidValues.Add("2", "Panne");
+                catCol.ValidValues.Add("3", "Réglage");
+                catCol.ValidValues.Add("4", "Changement");
+                catCol.ValidValues.Add("5", "Attente");
+                catCol.ValidValues.Add("6", "Manque matière");
+                AddMatrixCol(mtx, "colLib", "Libellé", 160, "udIntLib", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colDur", "Durée", 45, "udIntDur", BoFormItemTypes.it_EDIT, editable: false);
+                AddMatrixCol(mtx, "colGmao", "N° GMAO", 60, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
+            }
 
             return top + 18 + height;
         }
 
-        private static int BuildSiroperieMpMatrix(Form form, int pane, int left, int top, int height, int width = 560)
+        private static int PlaceSiroperieMpMatrix(Form form, bool createMissing, int pane, int left, int top, int height, int width)
         {
-            EnsureUserDataSource(form, "udMpCode", BoDataType.dt_SHORT_TEXT, 50);
-            EnsureUserDataSource(form, "udMpName", BoDataType.dt_SHORT_TEXT, 100);
-            EnsureUserDataSource(form, "udMpPlan", BoDataType.dt_QUANTITY, 15);
-            EnsureUserDataSource(form, "udMpAct", BoDataType.dt_QUANTITY, 15);
-            EnsureUserDataSource(form, "udMpUom", BoDataType.dt_SHORT_TEXT, 20);
-            EnsureUserDataSource(form, "udMpLot", BoDataType.dt_SHORT_TEXT, 50);
-            EnsureUserDataSource(form, "udMpExp", BoDataType.dt_DATE, 10);
+            Item btn;
+            Item mtxItem;
+            if (createMissing)
+            {
+                EnsureUserDataSource(form, "udMpCode", BoDataType.dt_SHORT_TEXT, 50);
+                EnsureUserDataSource(form, "udMpName", BoDataType.dt_SHORT_TEXT, 100);
+                EnsureUserDataSource(form, "udMpPlan", BoDataType.dt_QUANTITY, 15);
+                EnsureUserDataSource(form, "udMpAct", BoDataType.dt_QUANTITY, 15);
+                EnsureUserDataSource(form, "udMpUom", BoDataType.dt_SHORT_TEXT, 20);
+                EnsureUserDataSource(form, "udMpLot", BoDataType.dt_SHORT_TEXT, 50);
+                EnsureUserDataSource(form, "udMpExp", BoDataType.dt_DATE, 10);
 
-            var btn = form.Items.Add("btnAddMp", BoFormItemTypes.it_BUTTON);
-            btn.FromPane = pane;
-            btn.ToPane = pane;
+                btn = form.Items.Add("btnAddMp", BoFormItemTypes.it_BUTTON);
+                btn.FromPane = pane;
+                btn.ToPane = pane;
+                ((Button)btn.Specific).Caption = "+ Matière 1ère";
+
+                mtxItem = form.Items.Add("mtxSiMp", BoFormItemTypes.it_MATRIX);
+                mtxItem.FromPane = pane;
+                mtxItem.ToPane = pane;
+            }
+            else
+            {
+                btn = form.Items.Item("btnAddMp");
+                mtxItem = form.Items.Item("mtxSiMp");
+            }
+
             btn.Left = left;
             btn.Top = top;
             btn.Width = 120;
             btn.Height = 15;
-            ((Button)btn.Specific).Caption = "+ Matière 1ère";
 
-            var mtxItem = form.Items.Add("mtxSiMp", BoFormItemTypes.it_MATRIX);
-            mtxItem.FromPane = pane;
-            mtxItem.ToPane = pane;
             mtxItem.Left = left;
             mtxItem.Top = top + 18;
             mtxItem.Width = width;
             mtxItem.Height = height;
 
-            var mtx = (Matrix)mtxItem.Specific;
-            AddMatrixCol(mtx, "colMpCd", "Article", 75, "udMpCode", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpNm", "Désignation", 130, "udMpName", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpPl", "Qté Nom.", 65, "udMpPlan", BoFormItemTypes.it_EDIT, editable: false);
-            AddMatrixCol(mtx, "colMpAc", "Qté Réelle", 65, "udMpAct", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpUm", "UdM", 40, "udMpUom", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpLt", "N° Lot MP", 90, "udMpLot", BoFormItemTypes.it_EDIT, editable: true);
-            AddMatrixCol(mtx, "colMpEx", "Péremption", 75, "udMpExp", BoFormItemTypes.it_EDIT, editable: true);
+            if (createMissing)
+            {
+                var mtx = (Matrix)mtxItem.Specific;
+                AddMatrixCol(mtx, "colMpCd", "Article", 75, "udMpCode", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMpNm", "Désignation", 130, "udMpName", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMpPl", "Qté Nom.", 65, "udMpPlan", BoFormItemTypes.it_EDIT, editable: false);
+                AddMatrixCol(mtx, "colMpAc", "Qté Réelle", 65, "udMpAct", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMpUm", "UdM", 40, "udMpUom", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMpLt", "N° Lot MP", 90, "udMpLot", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMpEx", "Péremption", 75, "udMpExp", BoFormItemTypes.it_EDIT, editable: true);
+            }
 
             return top + 18 + height;
         }
