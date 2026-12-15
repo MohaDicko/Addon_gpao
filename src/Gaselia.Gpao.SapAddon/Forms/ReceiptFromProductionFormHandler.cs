@@ -30,8 +30,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private const int PaneConditionnement = 24;
         private const int PaneSiroperie = 25;
 
-        private const int RowStep = 20;
-        private const int SectionGap = 8;
+        private const int RowStep = 18;
+        private const int SectionGap = 5;
 
         private readonly Application _sboApp;
         private readonly Company _sboCompany;
@@ -166,7 +166,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             try
             {
                 if (form.Width < 900) form.Width = 900;
-                if (form.Height < 700) form.Height = 700;
+                if (form.Height < 800) form.Height = 800;
 
                 string anchorTabUid = FindLastFolderUid(form, "1320002137");
                 AddFolderTab(form, "tabSP", "Suivi Prod.", anchorTabUid, 74);
@@ -397,7 +397,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddSectionHeader(form, p, "hBg2", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
             y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntBg", "mIntBg", col1, y, 70);
+            y = BuildInterferenceMatrix(form, p, "bIntBg", "mIntBg", col1, y, 60);
             y += SectionGap;
 
             y = BuildTimeManagementBlock(form, p, "Bg", col1, col2, y);
@@ -501,7 +501,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddSectionHeader(form, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col1, y);
             y += RowStep;
-            y = BuildSiroperieMpMatrix(form, p, col1, y, 75);
+            y = BuildSiroperieMpMatrix(form, p, col1, y, 60);
             y += SectionGap;
 
             AddSectionHeader(form, p, "hSi3", "| Paramètres process", col1, y);
@@ -536,7 +536,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             AddSectionHeader(form, p, "hSi5", "| Tableau des interférences (arrêts de production) — multi-lignes", col1, y);
             y += RowStep;
-            y = BuildInterferenceMatrix(form, p, "bIntSir", "mIntSir", col1, y, 70);
+            y = BuildInterferenceMatrix(form, p, "bIntSir", "mIntSir", col1, y, 60);
             y += SectionGap;
 
             BuildTimeManagementBlock(form, p, "Sir", col1, col2, y);
