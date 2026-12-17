@@ -37,6 +37,7 @@ namespace Gaselia.Gpao.SapAddon
                     _sboApp, _sboCompany, repository, visibilityService, calculationService, validationService, UiOnlyV1Mode);
                 _poHandler = new ProductionOrderFormHandler(_sboApp, visibilityService, repository, UiOnlyV1Mode);
 
+                ApplyEventFilters();
                 _sboApp.AppEvent += OnAppEvent;
                 _sboApp.ItemEvent += OnItemEvent;
                 _sboApp.FormDataEvent += OnFormDataEvent;
@@ -106,6 +107,36 @@ namespace Gaselia.Gpao.SapAddon
             {
                 throw new InvalidOperationException("Impossible d'obtenir la connexion DI API via Single Sign-On.");
             }
+        }
+
+        private static void ApplyEventFilters()
+        {
+            var filters = new EventFilters();
+
+            var loadFilter = filters.Add(BoEventTypes.et_FORM_LOAD);
+            loadFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+            loadFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
+
+            var resizeFilter = filters.Add(BoEventTypes.et_FORM_RESIZE);
+            resizeFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            var pressFilter = filters.Add(BoEventTypes.et_ITEM_PRESSED);
+            pressFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            var comboFilter = filters.Add(BoEventTypes.et_COMBO_SELECT);
+            comboFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            var lostFocusFilter = filters.Add(BoEventTypes.et_LOST_FOCUS);
+            lostFocusFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+            lostFocusFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
+
+            var dataLoadFilter = filters.Add(BoEventTypes.et_FORM_DATA_LOAD);
+            dataLoadFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            var dataAddFilter = filters.Add(BoEventTypes.et_FORM_DATA_ADD);
+            dataAddFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            _sboApp.SetFilter(filters);
         }
 
         private static void OnItemEvent(string formUid, ref ItemEvent pVal, out bool bubbleEvent)

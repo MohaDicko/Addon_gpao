@@ -44,6 +44,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly ProductionCalculationService _calculationService;
         private readonly ProductionValidationService _validationService;
         private readonly bool _uiOnlyMode;
+        private readonly Dictionary<string, (int Width, int Height)> _lastFormSizes = new Dictionary<string, (int Width, int Height)>();
 
         public ReceiptFromProductionFormHandler(
             Application sboApp,
@@ -197,6 +198,19 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private void RelayoutCustomTabs(Form form)
         {
             if (!ItemExists(form, "tabSP")) return;
+
+            try
+            {
+                var matrix = form.Items.Item("13");
+                if (_lastFormSizes.TryGetValue(form.UniqueID, out var prev) &&
+                    Math.Abs(prev.Width - matrix.Width) < 2 &&
+                    Math.Abs(prev.Height - matrix.Height) < 2)
+                {
+                    return;
+                }
+                _lastFormSizes[form.UniqueID] = (matrix.Width, matrix.Height);
+            }
+            catch { }
 
             form.Freeze(true);
             try
