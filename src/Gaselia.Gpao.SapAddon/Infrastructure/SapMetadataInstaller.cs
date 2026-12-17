@@ -119,6 +119,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OIGN", "GAS_CO2_QTE_FIN", "CO2 Qté fin production", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_CO2_QTE_PRD", "CO2 Qté produite", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_CO2_QTE_STK", "CO2 Qté stockée", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_CO2_ECART", "CO2 Écart (Perte CO2)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_CO2_CYCLE", "CO2 Cycle de production", BoFieldTypes.db_Alpha, 50);
 
             // Plasturgie (RG-SP-13/14)
@@ -207,9 +208,21 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
 
             // Indicateurs TRS / TRG / Temps (RG-SP-18)
             CreateField("OIGN", "GAS_TPS_OUV", "Temps d'ouverture TO (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TPS_NREQ", "Temps non requis (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TPS_MANQ", "Dont manque matière (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TPS_REQ", "Temps requis (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_PERTE_DISP", "Perte de disponibilité (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TPS_MARCHE", "Temps de marche (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TPS_NET", "Temps net (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_TPS_ARR", "Temps d'arrêt total (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_TPS_UTILE", "Temps utile (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_PERTE_VIT", "Perte opératoire / vitesse (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_PERTE_QUAL", "Perte qualité (Min)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_QTE_PROD", "Quantité produite (u)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_QTE_BONNE", "Quantité bonne (u)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_TX_DISP", "Taux de disponibilité (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
+            CreateField("OIGN", "GAS_TX_PERF", "Taux de performance (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
+            CreateField("OIGN", "GAS_TX_QUAL", "Taux de qualité (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
             CreateField("OIGN", "GAS_TRS", "TRS (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
             CreateField("OIGN", "GAS_TRG", "TRG (%)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Percentage);
             CreateField("OIGN", "GAS_DEBIT_BON", "Débit bon global (u/h)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);

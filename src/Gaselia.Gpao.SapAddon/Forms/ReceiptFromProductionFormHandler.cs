@@ -30,8 +30,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private const int PaneConditionnement = 24;
         private const int PaneSiroperie = 25;
 
-        private const int RowStep = 17;
-        private const int SectionGap = 6;
+        private const int RowStep = 16;
+        private const int SectionGap = 4;
         private const int LabelWidth = 180;
         private const int EditOffset = 184;
         private const int EditWidth = 105;
@@ -292,28 +292,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             PlaceEdit(form, createMissing, p, "lTotConf", "tTotConf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lEcartPk", "tEcartPk", "Écart Conditionnement", "U_GAS_ECART_PK", col2, y, readOnly: true);
-            y += RowStep + SectionGap + 4;
 
-            PlaceHeader(form, createMissing, p, "hSp3", "| Gestion du temps de production & TRS / TRG", col1, y);
-            y += RowStep;
-
-            PlaceEdit(form, createMissing, p, "lTpsOuv", "tTpsOuv", "Temps d'ouverture (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, p, "lTrs", "tTrs", "TRS (%)", "U_GAS_TRS", col2, y, readOnly: true);
-            y += RowStep;
-
-            PlaceEdit(form, createMissing, p, "lTpsArr", "tTpsArr", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, p, "lTrg", "tTrg", "TRG (%)", "U_GAS_TRG", col2, y, readOnly: true);
-            y += RowStep;
-
-            PlaceEdit(form, createMissing, p, "lTpsUtl", "tTpsUtl", "Temps utile (Min)", "U_GAS_TPS_UTILE", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, p, "lDebitBon", "tDebitBon", "Débit bon global (u/h)", "U_GAS_DEBIT_BON", col2, y, readOnly: true);
-
-            // Colonne droite : Tableau des interférences
+            // Colonne droite : Tableau des interférences + Bloc Temps & TRS/TRG complet
             int ry = top;
             PlaceHeader(form, createMissing, p, "hSp2", "| Tableau des interférences (arrêts de production) — multi-lignes", col3, ry);
             ry += RowStep;
-            int mtxH = Math.Max(180, areaHeight - (ry - top) - 24);
-            PlaceInterferenceMatrix(form, createMissing, p, "btnAddInt", "mtxInterf", col3, ry, mtxH, rightWidth);
+            int mtxH = Math.Max(105, areaHeight - 218);
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "btnAddInt", "mtxInterf", col3, ry, mtxH, rightWidth);
+            ry += SectionGap;
+
+            PlaceFullTrsBlock(form, createMissing, p, "Sp", col3, col3 + ColGap, ry);
         }
 
         private void BuildCo2Tab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth, int areaHeight)
@@ -345,16 +333,17 @@ namespace Gaselia.Gpao.SapAddon.Forms
             y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lCo2Cyc", "tCo2Cyc", "Cycle de production", "U_GAS_CO2_CYCLE", col1, y);
-            y += RowStep + SectionGap;
+            PlaceEdit(form, createMissing, p, "lCo2Ecr", "tCo2Ecr", "Écart (Perte CO₂)", "U_GAS_CO2_ECART", col2, y, readOnly: true);
 
-            PlaceTimeManagementBlock(form, createMissing, p, "Co2", col1, col2, y);
-
-            // Colonne droite : Tableau des interférences
+            // Colonne droite : Tableau des interférences + Bloc Temps & TRS/TRG complet
             int ry = top;
             PlaceHeader(form, createMissing, p, "hCo2_3", "| Tableau des interférences (arrêts de production) — multi-lignes", col3, ry);
             ry += RowStep;
-            int mtxH = Math.Max(180, areaHeight - (ry - top) - 24);
-            PlaceInterferenceMatrix(form, createMissing, p, "bIntCo2", "mIntCo2", col3, ry, mtxH, rightWidth);
+            int mtxH = Math.Max(105, areaHeight - 218);
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntCo2", "mIntCo2", col3, ry, mtxH, rightWidth);
+            ry += SectionGap;
+
+            PlaceFullTrsBlock(form, createMissing, p, "Co2", col3, col3 + ColGap, ry);
         }
 
         private void BuildPlasturgieTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth, int areaHeight)
@@ -374,11 +363,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lPlQteU", "tPlQteU", "Qté par unité stockage", "U_GAS_PL_QTE_UNIT", col2, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lPlCoul", "tPlCoul", "Couleur", "U_GAS_PL_COULEUR", col1, y);
+            var cmbCoul = PlaceCombo(form, createMissing, p, "lPlCoul", "cPlCoul", "Couleur", "U_GAS_PL_COULEUR", col1, y);
+            if (createMissing && cmbCoul != null)
+            {
+                foreach (var c in new[] { "TRANSPARENT", "BLEU", "BLANC", "ROUGE", "VERT", "NOIR", "JAUNE", "ORANGE", "AUTRE" })
+                    cmbCoul.ValidValues.Add(c, c);
+            }
             PlaceEdit(form, createMissing, p, "lPlDeb", "tPlDeb", "N° 1er carton/caisse/BB", "U_GAS_PL_NUM_DEB", col2, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lPlGram", "tPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, y);
+            var cmbGram = PlaceCombo(form, createMissing, p, "lPlGram", "cPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, y);
+            if (createMissing && cmbGram != null)
+            {
+                foreach (var g in new[] { "14g", "16.5g", "18g", "21g", "24g", "28g", "32g", "38g", "2.2g", "2.5g", "3.0g" })
+                    cmbGram.ValidValues.Add(g, g);
+            }
             PlaceEdit(form, createMissing, p, "lPlFin", "tPlFin", "N° dernier carton/caisse/BB", "U_GAS_PL_NUM_FIN", col2, y);
             y += RowStep;
 
@@ -397,9 +396,6 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             PlaceEdit(form, createMissing, p, "lPlNb", "tPlNb", "Nombre de cartons/caisses", "U_GAS_PL_NB_UNIT", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lPlPrd", "tPlPrd", "Quantité produite", "U_GAS_PL_QTE_PRD", col2, y, readOnly: true);
-            y += RowStep;
-
-            PlaceEdit(form, createMissing, p, "lPlQFin", "tPlQFin", "Quantité fin production", "U_GAS_PL_QTE_FIN", col1, y, readOnly: true);
             y += RowStep + SectionGap;
 
             PlaceHeader(form, createMissing, p, "hPl3", "| Production et performance", col1, y);
@@ -422,15 +418,15 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lPlDech", "tPlDech", "Déchet (Kg)", "U_GAS_PL_DECHET_KG", col1, y);
             PlaceEdit(form, createMissing, p, "lPlSilo", "tPlSilo", "Quantité silo (Kg)", "U_GAS_PL_SILO_KG", col2, y);
 
-            // Colonne droite : Tableau des interférences + Gestion du temps
+            // Colonne droite : Tableau des interférences + Bloc Temps & TRS/TRG complet
             int ry = top;
             PlaceHeader(form, createMissing, p, "hPl5", "| Tableau des interférences (arrêts de production) — multi-lignes", col3, ry);
             ry += RowStep;
-            int mtxH = Math.Max(140, areaHeight - (ry - top) - 85);
+            int mtxH = Math.Max(105, areaHeight - 218);
             ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntPl", "mIntPl", col3, ry, mtxH, rightWidth);
-            ry += SectionGap + 4;
+            ry += SectionGap;
 
-            PlaceTimeManagementBlock(form, createMissing, p, "Pl", col3, col3 + ColGap, ry);
+            PlaceFullTrsBlock(form, createMissing, p, "Pl", col3, col3 + ColGap, ry);
         }
 
         private void BuildBgTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth, int areaHeight)
@@ -502,15 +498,15 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lBgBois", "tBgBois", "Boisson soutirée (L)", "U_GAS_BG_BOIS_L", col1, y);
             PlaceEdit(form, createMissing, p, "lBgColl", "tBgColl", "Colle consommée (u)", "U_GAS_BG_COLLE_U", col2, y);
 
-            // Colonne droite : Tableau des interférences + Gestion du temps + Déchets
+            // Colonne droite : Tableau des interférences + Bloc Temps & TRS/TRG complet + Déchets
             int ry = top;
             PlaceHeader(form, createMissing, p, "hBg2", "| Tableau des interférences — multi-lignes", col3, ry);
             ry += RowStep;
-            int mtxH = Math.Max(110, areaHeight - (ry - top) - 145);
+            int mtxH = Math.Max(65, areaHeight - 270);
             ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntBg", "mIntBg", col3, ry, mtxH, rightWidth);
-            ry += SectionGap + 4;
+            ry += SectionGap;
 
-            ry = PlaceTimeManagementBlock(form, createMissing, p, "Bg", col3, col3 + ColGap, ry);
+            ry = PlaceFullTrsBlock(form, createMissing, p, "Bg", col3, col3 + ColGap, ry);
             ry += SectionGap;
 
             PlaceHeader(form, createMissing, p, "hBg6", "| Déclaration des déchets de production (Kg)", col3, ry);
@@ -594,9 +590,9 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lSiVolF", "tSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, y);
             PlaceEdit(form, createMissing, p, "lSiPert", "tSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, y);
 
-            // Colonne droite : Matières premières + Interférences + Gestion du temps
+            // Colonne droite : Matières premières + Interférences + Bloc Temps & TRS/TRG complet
             int ry = top;
-            int eachMtxH = Math.Max(75, (areaHeight - 135) / 2);
+            int eachMtxH = Math.Max(38, (areaHeight - 256) / 2);
             PlaceHeader(form, createMissing, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col3, ry);
             ry += RowStep;
             ry = PlaceSiroperieMpMatrix(form, createMissing, p, col3, ry, eachMtxH, rightWidth);
@@ -607,20 +603,51 @@ namespace Gaselia.Gpao.SapAddon.Forms
             ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntSir", "mIntSir", col3, ry, eachMtxH, rightWidth);
             ry += SectionGap;
 
-            PlaceTimeManagementBlock(form, createMissing, p, "Sir", col3, col3 + ColGap, ry);
+            PlaceFullTrsBlock(form, createMissing, p, "Sir", col3, col3 + ColGap, ry);
         }
 
-        private int PlaceTimeManagementBlock(Form form, bool createMissing, int pane, string prefix, int col1, int col2, int y)
+        private int PlaceFullTrsBlock(Form form, bool createMissing, int pane, string prefix, int col1, int col2, int y)
         {
-            PlaceHeader(form, createMissing, pane, $"hTm{prefix}", "| Gestion du temps de production", col1, y);
+            PlaceHeader(form, createMissing, pane, $"hTm{prefix}", "| Gestion du temps de production & TRS / TRG", col1, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, pane, $"lTO{prefix}", $"tTO{prefix}", "Temps de fonctionnement (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTO{prefix}", $"tTO{prefix}", "Temps d'ouverture (Min)", "U_GAS_TPS_OUV", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTN{prefix}", $"tTN{prefix}", "Temps non requis (Min)", "U_GAS_TPS_NREQ", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lMM{prefix}", $"tMM{prefix}", "Dont manque matière (Min)", "U_GAS_TPS_MANQ", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTR{prefix}", $"tTR{prefix}", "Temps requis (Min)", "U_GAS_TPS_REQ", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lPD{prefix}", $"tPD{prefix}", "Perte de disponibilité (Min)", "U_GAS_PERTE_DISP", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTM{prefix}", $"tTM{prefix}", "Temps de marche (Min)", "U_GAS_TPS_MARCHE", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lNT{prefix}", $"tNT{prefix}", "Temps net (Min)", "U_GAS_TPS_NET", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte opératoire (Min)", "U_GAS_PERTE_VIT", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lPQ{prefix}", $"tPQ{prefix}", "Perte qualité (Min)", "U_GAS_PERTE_QUAL", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, pane, $"lTU{prefix}", $"tTU{prefix}", "Temps utile (Min)", "U_GAS_TPS_UTILE", col2, y, readOnly: true);
             y += RowStep;
 
             PlaceEdit(form, createMissing, pane, $"lTA{prefix}", $"tTA{prefix}", "Temps d'arrêt total (Min)", "U_GAS_TPS_ARR", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, pane, $"lPV{prefix}", $"tPV{prefix}", "Perte de vitesse (Min)", "U_GAS_PERTE_VIT", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lQP{prefix}", $"tQP{prefix}", "Quantité produite (u)", "U_GAS_QTE_PROD", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lQB{prefix}", $"tQB{prefix}", "Quantité bonne (u)", "U_GAS_QTE_BONNE", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTD{prefix}", $"tTD{prefix}", "Taux de disponibilité (%)", "U_GAS_TX_DISP", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lTP{prefix}", $"tTP{prefix}", "Taux de performance (%)", "U_GAS_TX_PERF", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lTQ{prefix}", $"tTQ{prefix}", "Taux de qualité (%)", "U_GAS_TX_QUAL", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lRS{prefix}", $"tRS{prefix}", "TRS (%)", "U_GAS_TRS", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, pane, $"lRG{prefix}", $"tRG{prefix}", "TRG (%)", "U_GAS_TRG", col2, y, readOnly: true);
+            y += RowStep;
+
+            PlaceEdit(form, createMissing, pane, $"lDB{prefix}", $"tDB{prefix}", "Débit bon global (u/h)", "U_GAS_DEBIT_BON", col1, y, readOnly: true);
             return y + RowStep;
         }
 
@@ -828,6 +855,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             // CO2
             ds.SetValue("U_GAS_CO2_QTE_PRD", 0, doc.Co2.ProducedQty.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_CO2_QTE_STK", 0, doc.Co2.StoredQty.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_CO2_ECART", 0, (doc.Co2.ProducedQty - doc.Co2.StoredQty).ToString(CultureInfo.InvariantCulture));
 
             // Plasturgie
             ds.SetValue("U_GAS_PL_NB_UNIT", 0, doc.Plasturgie.StorageUnitCount.ToString(CultureInfo.InvariantCulture));
@@ -850,9 +878,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             // TRS / TRG
             ds.SetValue("U_GAS_TPS_OUV", 0, trs.OpeningTimeMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TPS_NREQ", 0, trs.NonRequiredTimeMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TPS_MANQ", 0, trs.MaterialShortageTimeMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TPS_REQ", 0, trs.RequiredTimeMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_PERTE_DISP", 0, trs.AvailabilityLossMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TPS_MARCHE", 0, trs.OperatingTimeMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TPS_NET", 0, trs.NetTimeMin.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_TPS_ARR", 0, trs.TotalDowntimeMin.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_TPS_UTILE", 0, trs.UsefulTimeMin.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_PERTE_VIT", 0, trs.OperatingLossMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_PERTE_QUAL", 0, trs.QualityLossMin.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_QTE_PROD", 0, trs.ProducedQuantityUnits.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_QTE_BONNE", 0, trs.GoodQuantityUnits.ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TX_DISP", 0, (trs.AvailabilityRate * 100m).ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TX_PERF", 0, (trs.PerformanceRate * 100m).ToString(CultureInfo.InvariantCulture));
+            ds.SetValue("U_GAS_TX_QUAL", 0, (trs.QualityRate * 100m).ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_TRS", 0, (trs.Trs * 100m).ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_TRG", 0, (trs.Trg * 100m).ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_DEBIT_BON", 0, trs.GoodOutputRatePerHour.ToString(CultureInfo.InvariantCulture));

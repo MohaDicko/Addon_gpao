@@ -99,6 +99,10 @@ foreach ($tm in $tabMethods) {
             $vars["mtxH"] = [Math]::Max([int]$Matches[1], $AreaHeight - ($vars["ry"] - $baseTop) - [int]$Matches[2])
             continue
         }
+        if ($line -match '^int\s+mtxH\s*=\s*Math\.Max\((\d+),\s*areaHeight\s*-\s*(\d+)\);') {
+            $vars["mtxH"] = [Math]::Max([int]$Matches[1], $AreaHeight - [int]$Matches[2])
+            continue
+        }
         if ($line -match '^int\s+eachMtxH\s*=\s*Math\.Max\((\d+),\s*\(areaHeight\s*-\s*(\d+)\)\s*/\s*2\);') {
             $vars["eachMtxH"] = [Math]::Max([int]$Matches[1], [int][Math]::Floor(($AreaHeight - [int]$Matches[2]) / 2))
             continue
@@ -153,21 +157,27 @@ foreach ($tm in $tabMethods) {
             Add-Rect $pane "mtxSiMp" $lx ($ty + 18) $mw $mh
             if ($line -match '^ry\s*=') { $vars["ry"] = $ty + 18 + $mh }
         }
-        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceTimeManagementBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^\)]+)\)') {
+        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceFullTrsBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^\)]+)\)') {
             $assignVar = $Matches[1]; $pfx = $Matches[2]
             $c1 = Eval-Expr $Matches[3]; $c2 = Eval-Expr $Matches[4]; $ty = Eval-Expr $Matches[5]
             Add-Rect $pane "hTm$pfx" $c1 $ty 300 15
             $ty += $RowStep
-            Add-Rect $pane "lTO$pfx" $c1 $ty $LabelWidth 14
-            Add-Rect $pane "tTO$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
-            Add-Rect $pane "lTU$pfx" $c2 $ty $LabelWidth 14
-            Add-Rect $pane "tTU$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
+            $pairs = @(
+                @("TO", "TN"), @("MM", "TR"), @("PD", "TM"), @("NT", "PV"),
+                @("PQ", "TU"), @("TA", "QP"), @("QB", "TD"), @("TP", "TQ"),
+                @("RS", "RG")
+            )
+            foreach ($pair in $pairs) {
+                Add-Rect $pane "l$($pair[0])$pfx" $c1 $ty $LabelWidth 14
+                Add-Rect $pane "t$($pair[0])$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
+                Add-Rect $pane "l$($pair[1])$pfx" $c2 $ty $LabelWidth 14
+                Add-Rect $pane "t$($pair[1])$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
+                $ty += $RowStep
+            }
+            Add-Rect $pane "lDB$pfx" $c1 $ty $LabelWidth 14
+            Add-Rect $pane "tDB$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
             $ty += $RowStep
-            Add-Rect $pane "lTA$pfx" $c1 $ty $LabelWidth 14
-            Add-Rect $pane "tTA$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
-            Add-Rect $pane "lPV$pfx" $c2 $ty $LabelWidth 14
-            Add-Rect $pane "tPV$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
-            if ($assignVar) { $vars[$assignVar] = $ty + $RowStep }
+            if ($assignVar) { $vars[$assignVar] = $ty }
         }
     }
 }

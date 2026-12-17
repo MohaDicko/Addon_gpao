@@ -58,6 +58,9 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 // Renommage des libellés standards SAP B1 sur OWOR (Slide 6)
                 TryRenameStaticText(form, "25", "Date d'ouverture");
                 TryRenameStaticText(form, "27", "Date de fin");
+                TryRenameStaticByCaption(form, "lancement", "Date d'ouverture");
+                TryRenameStaticByCaption(form, "clôture", "Date de fin");
+                TryRenameStaticByCaption(form, "cloture", "Date de fin");
 
                 // Ajout Ligne de production, Heure d'ouverture, Heure de fin et Quart juste à droite de la colonne gauche (zone vide)
                 int colLeft = 435;
@@ -129,6 +132,27 @@ namespace Gaselia.Gpao.SapAddon.Forms
             {
                 // UID peut varier selon version/localisation SAP B1
             }
+        }
+
+        private static void TryRenameStaticByCaption(Form form, string keyword, string newCaption)
+        {
+            try
+            {
+                for (int i = 0; i < form.Items.Count; i++)
+                {
+                    var it = form.Items.Item(i);
+                    if (it.Type == BoFormItemTypes.it_STATIC)
+                    {
+                        var st = (StaticText)it.Specific;
+                        if (!string.IsNullOrEmpty(st.Caption) &&
+                            st.Caption.IndexOf(keyword, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            st.Caption = newCaption;
+                        }
+                    }
+                }
+            }
+            catch { }
         }
 
         private static void AddBoundEditText(Form form, string lblUid, string txtUid, string caption, string udfAlias, int left, int top)
