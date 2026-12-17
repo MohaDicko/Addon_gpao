@@ -375,7 +375,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             var cmbGram = PlaceCombo(form, createMissing, p, "lPlGram", "cPlGram", "Grammage", "U_GAS_PL_GRAMMAGE", col1, y);
             if (createMissing && cmbGram != null)
             {
-                foreach (var g in new[] { "14g", "16.5g", "18g", "21g", "24g", "28g", "32g", "38g", "2.2g", "2.5g", "3.0g" })
+                foreach (var g in new[] { "14g", "16.5g", "18g", "18.7g", "21g", "24g", "28g", "32g", "38g", "2.2g", "2.5g", "3.0g" })
                     cmbGram.ValidValues.Add(g, g);
             }
             PlaceEdit(form, createMissing, p, "lPlFin", "tPlFin", "N° dernier carton/caisse/BB", "U_GAS_PL_NUM_FIN", col2, y);
