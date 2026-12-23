@@ -228,6 +228,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             if (!panes.Contains(pane))
             {
+                if (ItemExists(form, GetPaneMarkerUid(pane)))
+                {
+                    panes.Add(pane);
+                    form.PaneLevel = pane;
+                    return;
+                }
+
                 var sw = Stopwatch.StartNew();
                 form.Freeze(true);
                 try
@@ -575,6 +582,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private void BuildBgTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth, int areaHeight)
         {
             const int p = PaneBg;
+            const int bgRightStep = 14;
             int y = top;
 
             // Socle commun + 10 champs Conditionnement (point 3)
@@ -630,23 +638,27 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lBgCont", "tBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, y, readOnly: true);
             y += RowStep + SectionGap;
 
-            PlaceHeader(form, createMissing, p, "hBg4", "| Réalisation du quart", col1, y);
+            PlaceHeader(form, createMissing, p, "hBg4", "| Réalisation & déchets (Kg)", col1, y);
             y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lBgPal", "tBgPal", "Total Palette", "U_GAS_BG_PALETTES", col1, y);
             PlaceEdit(form, createMissing, p, "lBgReb", "tBgReb", "Rebut production (Btle)", "U_GAS_BG_REBUT", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgVrac", "tBgVrac", "Pack vrac", "U_GAS_BG_VRAC", col1, y);
             PlaceEdit(form, createMissing, p, "lBgTotP", "tBgTotP", "Total Pack", "U_GAS_BG_TOT_PK", col2, y, readOnly: true);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgLabo", "tBgLabo", "Échantillon Labo (Btle)", "U_GAS_BG_LABO", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgDecP", "tBgDecP", "Déchet Préformes (Kg)", "U_GAS_BG_DEC_PREF", col2, y);
+            y += bgRightStep;
 
-            // Colonne droite : Consommation MP & Déchets + Interférences + Bloc Temps & TRS/TRG complet
+            PlaceEdit(form, createMissing, p, "lBgDecC", "tBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles vides (Kg)", "U_GAS_BG_DEC_BVID", col2, y);
+
+            // Colonne droite : Consommation MP + Interférences + Bloc Temps & TRS/TRG complet
             int ry = top;
-            const int bgRightStep = 14;
-            PlaceHeader(form, createMissing, p, "hBg5", "| Consommation MP & déchets (Kg)", col3, ry);
+            PlaceHeader(form, createMissing, p, "hBg5", "| Consommation de matières premières", col3, ry);
             ry += RowStep;
 
             PlaceEdit(form, createMissing, p, "lBgPrfC", "tBgPrfC", "Préforme consommée (u)", "U_GAS_BG_PREF_CONSO", col3, ry);
@@ -663,18 +675,11 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             PlaceEdit(form, createMissing, p, "lBgBois", "tBgBois", "Boisson soutirée (L)", "U_GAS_BG_BOIS_L", col3, ry);
             PlaceEdit(form, createMissing, p, "lBgColl", "tBgColl", "Colle consommée (u)", "U_GAS_BG_COLLE_U", col3 + ColGap, ry);
-            ry += bgRightStep;
-
-            PlaceEdit(form, createMissing, p, "lBgDecP", "tBgDecP", "Déchet Préformes (Kg)", "U_GAS_BG_DEC_PREF", col3, ry);
-            PlaceEdit(form, createMissing, p, "lBgDecC", "tBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col3 + ColGap, ry);
-            ry += bgRightStep;
-
-            PlaceEdit(form, createMissing, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles vides (Kg)", "U_GAS_BG_DEC_BVID", col3, ry);
             ry += bgRightStep + SectionGap;
 
             PlaceHeader(form, createMissing, p, "hBg2", "| Tableau des interférences — multi-lignes", col3, ry);
             ry += RowStep;
-            int mtxH = Math.Max(28, areaHeight - 308);
+            int mtxH = Math.Max(54, areaHeight - 280);
             ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntBg", "mIntBg", col3, ry, mtxH, rightWidth);
             ry += SectionGap;
 
@@ -755,7 +760,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             // Colonne droite : Matières premières + Interférences + Bloc Temps & TRS/TRG complet
             int ry = top;
-            int eachMtxH = Math.Max(36, (areaHeight - 238) / 2);
+            const int bgRightStep = 14;
+            int eachMtxH = Math.Max(50, (areaHeight - 230) / 2);
             PlaceHeader(form, createMissing, p, "hSi2", "| Matières premières consommées (nomenclature & lots)", col3, ry);
             ry += RowStep;
             ry = PlaceSiroperieMpMatrix(form, createMissing, p, col3, ry, eachMtxH, rightWidth);
@@ -766,7 +772,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntSir", "mIntSir", col3, ry, eachMtxH, rightWidth);
             ry += SectionGap;
 
-            PlaceFullTrsBlock(form, createMissing, p, "Sir", col3, col3 + ColGap, ry);
+            PlaceFullTrsBlock(form, createMissing, p, "Sir", col3, col3 + ColGap, ry, bgRightStep);
         }
 
         private int PlaceFullTrsBlock(Form form, bool createMissing, int pane, string prefix, int col1, int col2, int y, int step = RowStep)
@@ -1085,7 +1091,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 catch { }
             }
 
-            foreach (string candidate in new[] { preferredUid, "1320002138", "255000008", "112", "57" })
+            foreach (string candidate in new[] { "uaf_0", preferredUid, "1320002138", "255000008", "112", "57" })
             {
                 try
                 {
@@ -1290,7 +1296,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         {
             if (_batchItemsXml != null)
             {
-                int libW = Math.Max(160, width - 485);
+                int libW = Math.Max(150, width - 500);
                 if (createMissing)
                 {
                     _postBatchActions?.Add(() => PlaceInterferenceMatrix(form, true, pane, btnUid, mtxUid, left, top, height, width));
@@ -1342,7 +1348,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             mtxItem.Height = height;
 
             var mtx = (Matrix)mtxItem.Specific;
-            int libWidth = Math.Max(160, width - 485);
+            int libWidth = Math.Max(150, width - 500);
             if (createMissing)
             {
                 AddMatrixCol(mtx, "colLine", "#", 25, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
@@ -1358,7 +1364,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 catCol.ValidValues.Add("6", "Manque matière");
                 AddMatrixCol(mtx, "colLib", "Libellé", libWidth, "udIntLib", BoFormItemTypes.it_EDIT, editable: true);
                 AddMatrixCol(mtx, "colDur", "Durée", 55, "udIntDur", BoFormItemTypes.it_EDIT, editable: false);
-                AddMatrixCol(mtx, "colGmao", "N° GMAO", 70, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colGmao", "N° GMAO", 85, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
             }
             else
             {
@@ -1372,7 +1378,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         {
             if (_batchItemsXml != null)
             {
-                int desigW = Math.Max(140, width - 460);
+                int desigW = Math.Max(130, width - 472);
                 if (createMissing)
                 {
                     _postBatchActions?.Add(() => PlaceSiroperieMpMatrix(form, true, pane, left, top, height, width));
@@ -1423,7 +1429,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             mtxItem.Height = height;
 
             var mtx = (Matrix)mtxItem.Specific;
-            int desigWidth = Math.Max(140, width - 460);
+            int desigWidth = Math.Max(130, width - 472);
             if (createMissing)
             {
                 AddMatrixCol(mtx, "colMpCd", "Article", 80, "udMpCode", BoFormItemTypes.it_EDIT, editable: true);
@@ -1432,7 +1438,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 AddMatrixCol(mtx, "colMpAc", "Qté Réelle", 75, "udMpAct", BoFormItemTypes.it_EDIT, editable: true);
                 AddMatrixCol(mtx, "colMpUm", "UdM", 45, "udMpUom", BoFormItemTypes.it_EDIT, editable: true);
                 AddMatrixCol(mtx, "colMpLt", "N° Lot MP", 95, "udMpLot", BoFormItemTypes.it_EDIT, editable: true);
-                AddMatrixCol(mtx, "colMpEx", "Péremption", 80, "udMpExp", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMpEx", "Péremption", 92, "udMpExp", BoFormItemTypes.it_EDIT, editable: true);
             }
             else
             {

@@ -151,12 +151,14 @@ foreach ($tm in $tabMethods) {
         elseif ($line -match '(?:ry\s*=\s*)?PlaceInterferenceMatrix\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^,]+),\s*([^\)]+)\)') {
             $bUid = $Matches[1]; $mUid = $Matches[2]
             $lx = Eval-Expr $Matches[3]; $ty = Eval-Expr $Matches[4]; $mh = Eval-Expr $Matches[5]; $mw = Eval-Expr $Matches[6]
+            if ($mh -lt 50) { $errors.Add("Matrix height < 50px (SAP B1 min clamp risk) on ${pane}: $mUid height=$mh") }
             Add-Rect $pane $bUid $lx $ty 120 15
             Add-Rect $pane $mUid $lx ($ty + 18) $mw $mh
             if ($line -match '^ry\s*=') { $vars["ry"] = $ty + 18 + $mh }
         }
         elseif ($line -match '(?:ry\s*=\s*)?PlaceSiroperieMpMatrix\(form,\s*createMissing,\s*p,\s*([^,]+),\s*([^,]+),\s*([^,]+),\s*([^\)]+)\)') {
             $lx = Eval-Expr $Matches[1]; $ty = Eval-Expr $Matches[2]; $mh = Eval-Expr $Matches[3]; $mw = Eval-Expr $Matches[4]
+            if ($mh -lt 50) { $errors.Add("Matrix height < 50px (SAP B1 min clamp risk) on ${pane}: mtxSiMp height=$mh") }
             Add-Rect $pane "btnAddMp" $lx $ty 120 15
             Add-Rect $pane "mtxSiMp" $lx ($ty + 18) $mw $mh
             if ($line -match '^ry\s*=') { $vars["ry"] = $ty + 18 + $mh }
@@ -194,7 +196,7 @@ foreach ($tm in $tabMethods) {
         elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceFullTrsBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*bgRightStep)?\)') {
             $assignVar = $Matches[1]; $pfx = $Matches[2]
             $c1 = Eval-Expr $Matches[3]; $c2 = Eval-Expr $Matches[4]; $ty = Eval-Expr $Matches[5]
-            $step = if ($line -match 'bgRightStep\)$') { $vars["bgRightStep"] } else { $RowStep }
+            $step = if ($line -match 'bgRightStep\);?$') { $vars["bgRightStep"] } else { $RowStep }
             Add-Rect $pane "hTm$pfx" $c1 $ty 300 15
             $ty += $RowStep
             $pairs = @(

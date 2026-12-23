@@ -29,6 +29,7 @@ namespace Gaselia.Gpao.SapAddon
         {
             try
             {
+                TerminatePreviousInstances();
                 string schemaStampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-schema-v4.stamp");
                 bool skipDiStartup = UiOnlyV1Mode && File.Exists(schemaStampPath);
 
@@ -112,6 +113,22 @@ namespace Gaselia.Gpao.SapAddon
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
+        }
+
+        private static void TerminatePreviousInstances()
+        {
+            try
+            {
+                var current = Process.GetCurrentProcess();
+                foreach (var proc in Process.GetProcessesByName(current.ProcessName))
+                {
+                    if (proc.Id != current.Id)
+                    {
+                        try { proc.Kill(); proc.WaitForExit(1500); } catch { }
+                    }
+                }
+            }
+            catch { }
         }
 
         private static void ConnectToSapB1(string[] args, bool connectDiApi = true)
