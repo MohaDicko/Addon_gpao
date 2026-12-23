@@ -25,7 +25,8 @@ Assert-True ($owor -notmatch '"txtLigne"' -and $owor -notmatch '"lblLigne"') "OW
 Assert-True ($owor -notmatch '"cmbQuart"' -and $owor -notmatch '"lblQuart"') "OWOR must not contain Quart"
 Assert-True ($owor -match '"txtHOuv"' -and $owor -match '"txtHFin"') "OWOR must contain txtHOuv and txtHFin"
 Assert-True ($owor -match 'et_FORM_RESIZE') "OWOR must handle et_FORM_RESIZE to prevent overlap"
-Assert-True ($owor -match 'GetAsXML\(\)') "OWOR must use GetAsXML() for instant label renaming"
+Assert-True ($owor -match 'RenameOrderDateLabelsFast') "OWOR must use RenameOrderDateLabelsFast() for instant label renaming"
+Assert-True ($owor -notmatch 'GetAsXML\(\)') "OWOR must not call GetAsXML() (causes 15-20s lag on large system forms)"
 Assert-True ($owor -notmatch 'for\s*\(\s*int\s+i\s*=\s*0;\s*i\s*<\s*form\.Items\.Count') "OWOR must not loop over all form.Items (causes 15-20s lag)"
 Assert-True ($prog -match 'resizeFilter\.AddEx\(ProductionOrderFormHandler\.FormTypeEx\)') "Program.cs EventFilters must include et_FORM_RESIZE for OWOR"
 

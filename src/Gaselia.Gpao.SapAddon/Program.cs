@@ -129,7 +129,6 @@ namespace Gaselia.Gpao.SapAddon
 
             var lostFocusFilter = filters.Add(BoEventTypes.et_LOST_FOCUS);
             lostFocusFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
-            lostFocusFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
 
             var dataLoadFilter = filters.Add(BoEventTypes.et_FORM_DATA_LOAD);
             dataLoadFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);

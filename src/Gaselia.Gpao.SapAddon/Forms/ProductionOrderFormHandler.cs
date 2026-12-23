@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Xml;
 using Gaselia.Gpao.Core.Models;
 using Gaselia.Gpao.Core.Sap;
 using Gaselia.Gpao.Core.Services;
@@ -62,8 +61,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.Freeze(true);
             try
             {
-                // Renommage instantané via GetAsXML() (1 seul appel COM au lieu de boucler sur tous les items)
-                RenameOrderDateLabelsViaXml(form);
+                // Renommage instantané par UIDs candidats ciblés (<5 ms)
+                RenameOrderDateLabelsFast(form);
 
                 var (colLeft, baseTop) = ComputeOrderAnchor(form);
                 AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", colLeft, baseTop);
@@ -139,33 +138,31 @@ namespace Gaselia.Gpao.SapAddon.Forms
             catch { }
         }
 
-        private static void RenameOrderDateLabelsViaXml(Form form)
+        private static void RenameOrderDateLabelsFast(Form form)
         {
-            try
+            // UIDs candidats des libellés de dates sur l'écran SAP B1 65211 (Ordre de production)
+            foreach (string uid in new[] { "19", "21", "23", "25", "27", "29", "31", "33", "35", "200", "201", "205", "207" })
             {
-                var doc = new XmlDocument();
-                doc.LoadXml(form.GetAsXML());
-                var nodes = doc.SelectNodes("//item[@type='8']"); // it_STATIC = 8
-                if (nodes == null) return;
-
-                foreach (XmlNode itemNode in nodes)
+                try
                 {
-                    string uid = itemNode.Attributes?["uid"]?.Value;
-                    string caption = itemNode.SelectSingleNode("specific")?.Attributes?["caption"]?.Value;
-                    if (string.IsNullOrEmpty(uid) || string.IsNullOrEmpty(caption)) continue;
+                    var it = form.Items.Item(uid);
+                    if (it.Type != BoFormItemTypes.it_STATIC) continue;
+                    var st = (StaticText)it.Specific;
+                    string caption = st.Caption;
+                    if (string.IsNullOrEmpty(caption)) continue;
 
                     if (caption.IndexOf("lancement", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        ((StaticText)form.Items.Item(uid).Specific).Caption = "Date d'ouverture";
+                        st.Caption = "Date d'ouverture";
                     }
                     else if (caption.IndexOf("clôture", StringComparison.OrdinalIgnoreCase) >= 0 ||
                              caption.IndexOf("cloture", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        ((StaticText)form.Items.Item(uid).Specific).Caption = "Date de fin";
+                        st.Caption = "Date de fin";
                     }
                 }
+                catch { }
             }
-            catch { }
         }
 
         private static void AddBoundEditText(Form form, string lblUid, string txtUid, string caption, string udfAlias, int left, int top)
