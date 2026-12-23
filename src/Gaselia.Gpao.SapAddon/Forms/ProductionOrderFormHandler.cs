@@ -208,6 +208,17 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 return;
             }
 
+            // Fast-path SAP B1 10.0 standard UIDs (234000006 = Date de lancement, 52 = Date de clôture réelle)
+            if (TryRenameMatchingUid(form, "234000006", "lancement", "Date d'ouverture") &&
+                TryRenameMatchingUid(form, "52", "cl", "Date de fin"))
+            {
+                _cachedStartLabelUid = "234000006";
+                _cachedCloseLabelUid = "52";
+                _uidsLoaded = true;
+                try { File.WriteAllText(stampFile, "234000006|52"); } catch { }
+                return;
+            }
+
             // Découverte unique au tout premier lancement puis mise en cache disque permanente
             _cachedStartLabelUid = string.Empty;
             _cachedCloseLabelUid = string.Empty;
@@ -246,6 +257,25 @@ namespace Gaselia.Gpao.SapAddon.Forms
         {
             try { ((StaticText)form.Items.Item(uid).Specific).Caption = newCaption; }
             catch { }
+        }
+
+        private static bool TryRenameMatchingUid(Form form, string uid, string keyword, string newCaption)
+        {
+            try
+            {
+                var it = form.Items.Item(uid);
+                if (it.Type != BoFormItemTypes.it_STATIC) return false;
+                var st = (StaticText)it.Specific;
+                if (string.IsNullOrEmpty(st.Caption)) return false;
+                if (st.Caption.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    string.Equals(st.Caption, newCaption, StringComparison.OrdinalIgnoreCase))
+                {
+                    st.Caption = newCaption;
+                    return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         private static void AddBoundEditText(Form form, string lblUid, string txtUid, string caption, string udfAlias, int left, int top)

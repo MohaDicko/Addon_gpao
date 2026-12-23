@@ -30,12 +30,9 @@ namespace Gaselia.Gpao.SapAddon
             try
             {
                 TerminatePreviousInstances();
-                string schemaStampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-schema-v4.stamp");
-                bool skipDiStartup = UiOnlyV1Mode && File.Exists(schemaStampPath);
-
                 GpaoDiagnostics.Init();
                 var swBoot = Stopwatch.StartNew();
-                ConnectToSapB1(args, connectDiApi: !skipDiStartup);
+                string schemaStampPath = ConnectToSapB1AndResolveStamp(args, out bool skipDiStartup);
                 GpaoDiagnostics.Log($"[BOOT] ConnectToSapB1 completed in {swBoot.ElapsedMilliseconds}ms (skipDiStartup={skipDiStartup})");
 
                 var repository = _sboCompany != null ? new HanaProductionRepository(new SapHanaQueryExecutor(_sboCompany)) : null;
@@ -131,7 +128,7 @@ namespace Gaselia.Gpao.SapAddon
             catch { }
         }
 
-        private static void ConnectToSapB1(string[] args, bool connectDiApi = true)
+        private static string ConnectToSapB1AndResolveStamp(string[] args, out bool skipDiStartup)
         {
             var sw = Stopwatch.StartNew();
             var guiApi = new SboGuiApi();
@@ -141,9 +138,15 @@ namespace Gaselia.Gpao.SapAddon
 
             guiApi.Connect(connStr);
             _sboApp = guiApi.GetApplication(-1);
-            GpaoDiagnostics.Log($"[CONNECT] UI API connected in {sw.ElapsedMilliseconds}ms");
 
-            if (!connectDiApi) return;
+            string dbName = "default";
+            try { dbName = _sboApp.Company.DatabaseName ?? "default"; } catch { }
+            foreach (char c in Path.GetInvalidFileNameChars()) dbName = dbName.Replace(c, '_');
+            string stampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"gpao-schema-v4-{dbName}.stamp");
+            skipDiStartup = UiOnlyV1Mode && File.Exists(stampPath);
+            GpaoDiagnostics.Log($"[CONNECT] UI API connected to DB='{dbName}' in {sw.ElapsedMilliseconds}ms");
+
+            if (skipDiStartup) return stampPath;
 
             sw.Restart();
             _sboCompany = (Company)_sboApp.Company.GetDICompany();
@@ -152,6 +155,7 @@ namespace Gaselia.Gpao.SapAddon
             {
                 throw new InvalidOperationException("Impossible d'obtenir la connexion DI API via Single Sign-On.");
             }
+            return stampPath;
         }
 
         private static void ApplyEventFilters()
