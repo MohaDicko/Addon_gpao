@@ -58,11 +58,6 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
                 string summary = $"[OWOR 65211 LOAD] SAP_internal={sapInternalMs}ms | GPAO_total={swTotal.ElapsedMilliseconds}ms (GetForm={getFormMs}ms, {detailTiming})";
                 GpaoDiagnostics.Log(summary);
-                try
-                {
-                    _sboApp.StatusBar.SetText(summary, BoMessageTime.bmt_Medium, BoStatusBarMessageType.smt_Warning);
-                }
-                catch { }
             }
             else if (pVal.EventType == BoEventTypes.et_FORM_RESIZE && !pVal.BeforeAction)
             {

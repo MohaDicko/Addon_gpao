@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security;
+using System.Text;
 using System.Xml;
 using Gaselia.Gpao.Core.Models;
 using Gaselia.Gpao.Core.Sap;
@@ -44,6 +46,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly ProductionValidationService _validationService;
         private readonly bool _uiOnlyMode;
         private readonly Dictionary<string, (int Width, int Height)> _lastFormSizes = new Dictionary<string, (int Width, int Height)>();
+        private readonly Dictionary<string, HashSet<int>> _builtPanes = new Dictionary<string, HashSet<int>>();
+
+        [ThreadStatic]
+        private static StringBuilder _batchItemsXml;
+        [ThreadStatic]
+        private static List<Action> _postBatchActions;
 
         public ReceiptFromProductionFormHandler(
             Application sboApp,
@@ -99,10 +107,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 var form = _sboApp.Forms.Item(formUid);
                 switch (pVal.ItemUID)
                 {
-                    case "tabCO2": form.PaneLevel = PaneCo2; return;
-                    case "tabPL": form.PaneLevel = PanePlasturgie; return;
-                    case "tabBG": form.PaneLevel = PaneBg; return;
-                    case "tabSIR": form.PaneLevel = PaneSiroperie; return;
+                    case "tabCO2": ActivateCustomTab(form, PaneCo2); return;
+                    case "tabPL": ActivateCustomTab(form, PanePlasturgie); return;
+                    case "tabBG": ActivateCustomTab(form, PaneBg); return;
+                    case "tabSIR": ActivateCustomTab(form, PaneSiroperie); return;
                     case "bIntCo2": AddEmptyInterferenceRow(form, "mIntCo2"); return;
                     case "bIntPl": AddEmptyInterferenceRow(form, "mIntPl"); return;
                     case "bIntBg": AddEmptyInterferenceRow(form, "mIntBg"); return;
@@ -195,7 +203,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 AddFolderTab(form, "tabBG", "BG", "tabPL", 38);
                 AddFolderTab(form, "tabSIR", "Siroperie", "tabBG", 62);
 
-                SyncAllTabsLayout(form, createMissing: true);
+                _builtPanes[form.UniqueID] = new HashSet<int>();
+                try
+                {
+                    var matrix = form.Items.Item("13");
+                    _lastFormSizes[form.UniqueID] = (matrix.Width, matrix.Height);
+                }
+                catch { }
             }
             finally
             {
@@ -203,8 +217,40 @@ namespace Gaselia.Gpao.SapAddon.Forms
             }
         }
 
+        private void ActivateCustomTab(Form form, int pane)
+        {
+            if (!_builtPanes.TryGetValue(form.UniqueID, out var panes))
+            {
+                panes = new HashSet<int>();
+                _builtPanes[form.UniqueID] = panes;
+            }
+
+            if (!panes.Contains(pane))
+            {
+                var sw = Stopwatch.StartNew();
+                form.Freeze(true);
+                try
+                {
+                    BuildOrUpdatePanes(form, new[] { pane }, createMissing: true);
+                    panes.Add(pane);
+                    form.PaneLevel = pane;
+                }
+                finally
+                {
+                    form.Freeze(false);
+                }
+                sw.Stop();
+                GpaoDiagnostics.Log($"[OIGN TAB INIT] form={form.UniqueID} pane={pane} built in {sw.ElapsedMilliseconds}ms");
+            }
+            else
+            {
+                form.PaneLevel = pane;
+            }
+        }
+
         private void RelayoutCustomTabs(Form form)
         {
+            if (!_builtPanes.TryGetValue(form.UniqueID, out var panes) || panes.Count == 0) return;
             if (!ItemExists(form, "tabCO2")) return;
 
             try
@@ -223,7 +269,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.Freeze(true);
             try
             {
-                SyncAllTabsLayout(form, createMissing: false);
+                BuildOrUpdatePanes(form, panes, createMissing: false);
             }
             finally
             {
@@ -231,36 +277,153 @@ namespace Gaselia.Gpao.SapAddon.Forms
             }
         }
 
-        private void SyncAllTabsLayout(Form form, bool createMissing)
+        private void BuildOrUpdatePanes(Form form, IEnumerable<int> panesToProcess, bool createMissing)
         {
             int baseTop = 105;
             int col1 = 15;
             int areaWidth = 1200;
+            int areaHeight = 340;
             try
             {
                 var matrix = form.Items.Item("13");
                 baseTop = matrix.Top + 4;
                 col1 = matrix.Left + 4;
                 areaWidth = Math.Max(900, matrix.Width - 16);
+                areaHeight = Math.Max(310, matrix.Height - 10);
             }
             catch { }
 
             int col2 = col1 + ColGap;
             int col3 = col2 + ColGap + 15;
             int rightWidth = Math.Max(520, areaWidth - (col3 - col1));
-            int areaHeight = 340;
+
+            var paneList = panesToProcess.ToList();
+            _batchItemsXml = new StringBuilder(16384);
+            _postBatchActions = new List<Action>();
             try
             {
-                var matrix = form.Items.Item("13");
-                areaHeight = Math.Max(310, matrix.Height - 10);
+                foreach (int pane in paneList)
+                {
+                    InvokePaneBuilder(form, pane, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight);
+                }
+
+                if (_batchItemsXml.Length > 0)
+                {
+                    string actionType = createMissing ? "add" : "update";
+                    string xml = $"<?xml version=\"1.0\" encoding=\"UTF-16\"?><Application><forms><action type=\"update\"><form uid=\"{XmlEsc(form.UniqueID)}\"><items><action type=\"{actionType}\">{_batchItemsXml}</action></items></form></action></forms></Application>";
+                    var swBatch = Stopwatch.StartNew();
+                    _sboApp.LoadBatchActions(ref xml);
+                    swBatch.Stop();
+
+                    if (createMissing)
+                    {
+                        string markerUid = GetPaneMarkerUid(paneList[0]);
+                        if (!ItemExists(form, markerUid))
+                        {
+                            string errXml = string.Empty;
+                            try { errXml = _sboApp.GetLastBatchResults(); } catch { }
+                            GpaoDiagnostics.Log($"[OIGN BATCH FALLBACK] LoadBatchActions rejected ({swBatch.ElapsedMilliseconds}ms): {errXml}");
+                            _batchItemsXml = null;
+                            _postBatchActions = null;
+                            foreach (int pane in paneList)
+                            {
+                                InvokePaneBuilder(form, pane, true, baseTop, col1, col2, col3, rightWidth, areaHeight);
+                            }
+                            return;
+                        }
+                    }
+                    GpaoDiagnostics.Log($"[OIGN BATCH {actionType.ToUpperInvariant()}] panes={string.Join(",", paneList)} LoadBatchActions={swBatch.ElapsedMilliseconds}ms");
+                }
+
+                var actions = _postBatchActions;
+                _batchItemsXml = null;
+                _postBatchActions = null;
+                if (actions != null)
+                {
+                    foreach (var act in actions) act();
+                }
+                if (createMissing)
+                {
+                    foreach (int pane in paneList) PopulatePaneComboValues(form, pane);
+                }
+            }
+            finally
+            {
+                _batchItemsXml = null;
+                _postBatchActions = null;
+            }
+        }
+
+        private void InvokePaneBuilder(Form form, int pane, bool createMissing, int baseTop, int col1, int col2, int col3, int rightWidth, int areaHeight)
+        {
+            switch (pane)
+            {
+                case PaneCo2: BuildCo2Tab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight); break;
+                case PanePlasturgie: BuildPlasturgieTab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight); break;
+                case PaneBg: BuildBgTab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight); break;
+                case PaneSiroperie: BuildSiroperieTab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight); break;
+            }
+        }
+
+        private static string GetPaneMarkerUid(int pane)
+        {
+            switch (pane)
+            {
+                case PaneCo2: return "lCo2Deb";
+                case PanePlasturgie: return "lPlType";
+                case PaneBg: return "hBgCm";
+                case PaneSiroperie: return "hSi1";
+                default: return "tabCO2";
+            }
+        }
+
+        private void PopulatePaneComboValues(Form form, int pane)
+        {
+            string pfx = pane == PaneCo2 ? "Co2" : pane == PanePlasturgie ? "Pl" : pane == PaneBg ? "Bg" : "Sir";
+            var unit = pane == PaneCo2 ? ProductionUnitType.Co2
+                : pane == PanePlasturgie ? ProductionUnitType.Plasturgie
+                : pane == PaneBg ? ProductionUnitType.Bg
+                : ProductionUnitType.Siroperie;
+
+            TryPopulateCombo(form, $"cEq{pfx}", new[] { ("Équipe A", "Équipe A"), ("Équipe B", "Équipe B"), ("Équipe C", "Équipe C"), ("Équipe D", "Équipe D") });
+            try
+            {
+                var cmbQr = (ComboBox)form.Items.Item($"cQr{pfx}").Specific;
+                if (cmbQr.ValidValues.Count == 0) PopulateShiftCombo(cmbQr, unit);
             }
             catch { }
 
-            BuildCo2Tab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight);
-            BuildPlasturgieTab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight);
-            BuildBgTab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight);
-            BuildSiroperieTab(form, createMissing, baseTop, col1, col2, col3, rightWidth, areaHeight);
+            if (pane == PanePlasturgie)
+            {
+                TryPopulateCombo(form, "cPlType", new[] { ("PREFORME", "Préforme"), ("BOUCHON", "Bouchon") });
+                TryPopulateCombo(form, "cPlCoul", new[] { "TRANSPARENT", "BLEU", "BLANC", "ROUGE", "VERT", "NOIR", "JAUNE", "ORANGE", "AUTRE" }.Select(c => (c, c)));
+                TryPopulateCombo(form, "cPlGram", new[] { "14g", "16.5g", "18g", "18.7g", "21g", "24g", "28g", "32g", "38g", "2.2g", "2.5g", "3.0g" }.Select(g => (g, g)));
+                TryPopulateCombo(form, "cPlStck", new[] { ("CARTON", "Carton"), ("CAISSE", "Caisse"), ("BIGBAG", "Big bag") });
+            }
+            else if (pane == PaneSiroperie)
+            {
+                TryPopulateCombo(form, "cSiType", new[] { ("SIMPLE", "Simple"), ("COMPOSE", "Composé") });
+                try
+                {
+                    var cmbSiQ = (ComboBox)form.Items.Item("cSiQrt").Specific;
+                    if (cmbSiQ.ValidValues.Count == 0) PopulateShiftCombo(cmbSiQ, ProductionUnitType.Siroperie);
+                }
+                catch { }
+            }
         }
+
+        private static void TryPopulateCombo(Form form, string cmbUid, IEnumerable<(string Val, string Desc)> values)
+        {
+            try
+            {
+                var cmb = (ComboBox)form.Items.Item(cmbUid).Specific;
+                if (cmb.ValidValues.Count > 0) return;
+                foreach (var (v, d) in values) cmb.ValidValues.Add(v, d);
+            }
+            catch { }
+        }
+
+        private static string XmlEsc(string s) => SecurityElement.Escape(s ?? string.Empty);
 
         private int PlaceCommonBaseBlock(Form form, bool createMissing, int pane, string prefix, ProductionUnitType unitType, int col1, int col2, int y, bool includeHeader = true)
         {
@@ -947,6 +1110,20 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static void PlaceHeader(Form form, bool createMissing, int pane, string uid, string title, int left, int top, bool bold = true)
         {
+            if (_batchItemsXml != null)
+            {
+                if (createMissing)
+                {
+                    int ts = bold ? 1 : 0;
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(uid)}\" type=\"{(int)BoFormItemTypes.it_STATIC}\" left=\"{left}\" tab_order=\"0\" width=\"520\" top=\"{top}\" height=\"15\" visible=\"1\" enabled=\"1\" from_pane=\"{pane}\" to_pane=\"{pane}\" disp_desc=\"0\" right_just=\"0\" description=\"\" linkto=\"\" forecolor=\"-1\" backcolor=\"-1\" text_style=\"{ts}\" font_size=\"-1\" supp_zeros=\"0\" AffectsFormMode=\"0\"><specific caption=\"{XmlEsc(title)}\" /></item>");
+                }
+                else
+                {
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(uid)}\" left=\"{left}\" top=\"{top}\" width=\"520\" height=\"15\" />");
+                }
+                return;
+            }
+
             Item item;
             if (createMissing)
             {
@@ -978,6 +1155,22 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int top,
             bool readOnly = false)
         {
+            if (_batchItemsXml != null)
+            {
+                if (createMissing)
+                {
+                    int en = readOnly ? 0 : 1;
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(lblUid)}\" type=\"{(int)BoFormItemTypes.it_STATIC}\" left=\"{left}\" tab_order=\"0\" width=\"{LabelWidth}\" top=\"{top}\" height=\"14\" visible=\"1\" enabled=\"1\" from_pane=\"{pane}\" to_pane=\"{pane}\" disp_desc=\"0\" right_just=\"0\" description=\"\" linkto=\"\" forecolor=\"-1\" backcolor=\"-1\" text_style=\"0\" font_size=\"-1\" supp_zeros=\"0\" AffectsFormMode=\"0\"><specific caption=\"{XmlEsc(caption)}\" /></item>");
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(txtUid)}\" type=\"{(int)BoFormItemTypes.it_EDIT}\" left=\"{left + EditOffset}\" tab_order=\"0\" width=\"{EditWidth}\" top=\"{top}\" height=\"14\" visible=\"1\" enabled=\"{en}\" from_pane=\"{pane}\" to_pane=\"{pane}\" disp_desc=\"0\" right_just=\"0\" description=\"\" linkto=\"\" forecolor=\"-1\" backcolor=\"-1\" text_style=\"0\" font_size=\"-1\" supp_zeros=\"0\" AffectsFormMode=\"1\"><specific TabOrder=\"0\"><databind databound=\"1\" table=\"OIGN\" alias=\"{XmlEsc(udfAlias)}\" /></specific></item>");
+                }
+                else
+                {
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(lblUid)}\" left=\"{left}\" top=\"{top}\" width=\"{LabelWidth}\" height=\"14\" />");
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(txtUid)}\" left=\"{left + EditOffset}\" top=\"{top}\" width=\"{EditWidth}\" height=\"14\" />");
+                }
+                return null;
+            }
+
             Item lblItem;
             Item txtItem;
             if (createMissing)
@@ -1024,6 +1217,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int left,
             int top)
         {
+            if (_batchItemsXml != null)
+            {
+                if (createMissing)
+                {
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(lblUid)}\" type=\"{(int)BoFormItemTypes.it_STATIC}\" left=\"{left}\" tab_order=\"0\" width=\"{LabelWidth}\" top=\"{top}\" height=\"14\" visible=\"1\" enabled=\"1\" from_pane=\"{pane}\" to_pane=\"{pane}\" disp_desc=\"0\" right_just=\"0\" description=\"\" linkto=\"\" forecolor=\"-1\" backcolor=\"-1\" text_style=\"0\" font_size=\"-1\" supp_zeros=\"0\" AffectsFormMode=\"0\"><specific caption=\"{XmlEsc(caption)}\" /></item>");
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(cmbUid)}\" type=\"{(int)BoFormItemTypes.it_COMBO_BOX}\" left=\"{left + EditOffset}\" tab_order=\"0\" width=\"{EditWidth}\" top=\"{top}\" height=\"14\" visible=\"1\" enabled=\"1\" from_pane=\"{pane}\" to_pane=\"{pane}\" disp_desc=\"1\" right_just=\"0\" description=\"\" linkto=\"\" forecolor=\"-1\" backcolor=\"-1\" text_style=\"0\" font_size=\"-1\" supp_zeros=\"0\" AffectsFormMode=\"1\"><specific TabOrder=\"0\"><databind databound=\"1\" table=\"OIGN\" alias=\"{XmlEsc(udfAlias)}\" /></specific></item>");
+                }
+                else
+                {
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(lblUid)}\" left=\"{left}\" top=\"{top}\" width=\"{LabelWidth}\" height=\"14\" />");
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(cmbUid)}\" left=\"{left + EditOffset}\" top=\"{top}\" width=\"{EditWidth}\" height=\"14\" />");
+                }
+                return null;
+            }
+
             Item lblItem;
             Item cmbItem;
             if (createMissing)
@@ -1060,6 +1268,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static int PlaceInterferenceMatrix(Form form, bool createMissing, int pane, string btnUid, string mtxUid, int left, int top, int height, int width)
         {
+            if (_batchItemsXml != null)
+            {
+                int libW = Math.Max(160, width - 485);
+                if (createMissing)
+                {
+                    _postBatchActions?.Add(() => PlaceInterferenceMatrix(form, true, pane, btnUid, mtxUid, left, top, height, width));
+                }
+                else
+                {
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(btnUid)}\" left=\"{left}\" top=\"{top}\" width=\"120\" height=\"15\" />");
+                    _batchItemsXml.Append($"<item uid=\"{XmlEsc(mtxUid)}\" left=\"{left}\" top=\"{top + 18}\" width=\"{width}\" height=\"{height}\" />");
+                    _postBatchActions?.Add(() => { try { ((Matrix)form.Items.Item(mtxUid).Specific).Columns.Item("colLib").Width = libW; } catch { } });
+                }
+                return top + 18 + height;
+            }
             Item btn;
             Item mtxItem;
             if (createMissing)
@@ -1127,6 +1350,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static int PlaceSiroperieMpMatrix(Form form, bool createMissing, int pane, int left, int top, int height, int width)
         {
+            if (_batchItemsXml != null)
+            {
+                int desigW = Math.Max(140, width - 460);
+                if (createMissing)
+                {
+                    _postBatchActions?.Add(() => PlaceSiroperieMpMatrix(form, true, pane, left, top, height, width));
+                }
+                else
+                {
+                    _batchItemsXml.Append($"<item uid=\"btnAddMp\" left=\"{left}\" top=\"{top}\" width=\"120\" height=\"15\" />");
+                    _batchItemsXml.Append($"<item uid=\"mtxSiMp\" left=\"{left}\" top=\"{top + 18}\" width=\"{width}\" height=\"{height}\" />");
+                    _postBatchActions?.Add(() => { try { ((Matrix)form.Items.Item("mtxSiMp").Specific).Columns.Item("colMpNm").Width = desigW; } catch { } });
+                }
+                return top + 18 + height;
+            }
             Item btn;
             Item mtxItem;
             if (createMissing)
