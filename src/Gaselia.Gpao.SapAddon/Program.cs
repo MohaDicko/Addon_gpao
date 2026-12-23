@@ -29,12 +29,15 @@ namespace Gaselia.Gpao.SapAddon
         {
             try
             {
+                string schemaStampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-schema-v4.stamp");
+                bool skipDiStartup = UiOnlyV1Mode && File.Exists(schemaStampPath);
+
                 GpaoDiagnostics.Init();
                 var swBoot = Stopwatch.StartNew();
-                ConnectToSapB1(args);
-                GpaoDiagnostics.Log($"[BOOT] ConnectToSapB1 completed in {swBoot.ElapsedMilliseconds}ms");
+                ConnectToSapB1(args, connectDiApi: !skipDiStartup);
+                GpaoDiagnostics.Log($"[BOOT] ConnectToSapB1 completed in {swBoot.ElapsedMilliseconds}ms (skipDiStartup={skipDiStartup})");
 
-                var repository = new HanaProductionRepository(new SapHanaQueryExecutor(_sboCompany));
+                var repository = _sboCompany != null ? new HanaProductionRepository(new SapHanaQueryExecutor(_sboCompany)) : null;
                 var visibilityService = new TabVisibilityService();
                 var calculationService = new ProductionCalculationService();
                 var validationService = new ProductionValidationService(visibilityService);
@@ -55,44 +58,48 @@ namespace Gaselia.Gpao.SapAddon
                     BoMessageTime.bmt_Short,
                     BoStatusBarMessageType.smt_Success);
 
-                // Initialisation UDT/UDF différée juste après le démarrage pour éviter le timeout/freeze Extension Manager
-                var initTimer = new System.Windows.Forms.Timer { Interval = 500 };
-                initTimer.Tick += (_, __) =>
+                if (!skipDiStartup)
                 {
-                    initTimer.Stop();
-                    initTimer.Dispose();
-                    var swSchema = Stopwatch.StartNew();
-                    GpaoDiagnostics.Log("[SCHEMA] Starting EnsureSchemaExists...");
-                    try
+                    // Initialisation UDT/UDF différée uniquement si le cache de schéma n'est pas encore validé
+                    var initTimer = new System.Windows.Forms.Timer { Interval = 500 };
+                    initTimer.Tick += (_, __) =>
                     {
-                        var installer = new SapMetadataInstaller(_sboCompany);
-                        installer.EnsureSchemaExists(msg =>
-                        {
-                            GpaoDiagnostics.Log($"[SCHEMA] {msg}");
-                            try { _sboApp.StatusBar.SetText(msg, BoMessageTime.bmt_Short, BoStatusBarMessageType.smt_Warning); }
-                            catch { }
-                        });
-                        swSchema.Stop();
-                        GpaoDiagnostics.Log($"[SCHEMA] EnsureSchemaExists completed in {swSchema.ElapsedMilliseconds}ms");
-                        _sboApp.StatusBar.SetText(
-                            $"Addon GPAO Gasélia : schéma UDT/UDF prêt ({swSchema.ElapsedMilliseconds}ms).",
-                            BoMessageTime.bmt_Short,
-                            BoStatusBarMessageType.smt_Success);
-                    }
-                    catch (Exception ex)
-                    {
-                        GpaoDiagnostics.Log($"[SCHEMA ERROR] after {swSchema.ElapsedMilliseconds}ms: {ex}");
+                        initTimer.Stop();
+                        initTimer.Dispose();
+                        var swSchema = Stopwatch.StartNew();
+                        GpaoDiagnostics.Log("[SCHEMA] Starting EnsureSchemaExists...");
                         try
                         {
+                            var installer = new SapMetadataInstaller(_sboCompany);
+                            installer.EnsureSchemaExists(msg =>
+                            {
+                                GpaoDiagnostics.Log($"[SCHEMA] {msg}");
+                                try { _sboApp.StatusBar.SetText(msg, BoMessageTime.bmt_Short, BoStatusBarMessageType.smt_Warning); }
+                                catch { }
+                            });
+                            try { File.WriteAllText(schemaStampPath, DateTime.Now.ToString("O")); } catch { }
+                            swSchema.Stop();
+                            GpaoDiagnostics.Log($"[SCHEMA] EnsureSchemaExists completed in {swSchema.ElapsedMilliseconds}ms (stamp saved)");
                             _sboApp.StatusBar.SetText(
-                                $"[GPAO] Init schéma interrompue : {ex.Message}",
-                                BoMessageTime.bmt_Long,
-                                BoStatusBarMessageType.smt_Error);
+                                $"Addon GPAO Gasélia : schéma UDT/UDF prêt ({swSchema.ElapsedMilliseconds}ms).",
+                                BoMessageTime.bmt_Short,
+                                BoStatusBarMessageType.smt_Success);
                         }
-                        catch { }
-                    }
-                };
-                initTimer.Start();
+                        catch (Exception ex)
+                        {
+                            GpaoDiagnostics.Log($"[SCHEMA ERROR] after {swSchema.ElapsedMilliseconds}ms: {ex}");
+                            try
+                            {
+                                _sboApp.StatusBar.SetText(
+                                    $"[GPAO] Init schéma interrompue : {ex.Message}",
+                                    BoMessageTime.bmt_Long,
+                                    BoStatusBarMessageType.smt_Error);
+                            }
+                            catch { }
+                        }
+                    };
+                    initTimer.Start();
+                }
 
                 System.Windows.Forms.Application.Run();
             }
@@ -107,7 +114,7 @@ namespace Gaselia.Gpao.SapAddon
             }
         }
 
-        private static void ConnectToSapB1(string[] args)
+        private static void ConnectToSapB1(string[] args, bool connectDiApi = true)
         {
             var sw = Stopwatch.StartNew();
             var guiApi = new SboGuiApi();
@@ -118,6 +125,8 @@ namespace Gaselia.Gpao.SapAddon
             guiApi.Connect(connStr);
             _sboApp = guiApi.GetApplication(-1);
             GpaoDiagnostics.Log($"[CONNECT] UI API connected in {sw.ElapsedMilliseconds}ms");
+
+            if (!connectDiApi) return;
 
             sw.Restart();
             _sboCompany = (Company)_sboApp.Company.GetDICompany();

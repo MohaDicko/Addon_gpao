@@ -245,7 +245,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                     rs.MoveNext();
                 }
 
-                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD"" WHERE ""AliasID"" LIKE 'GAS_%' OR ""TableID"" LIKE '@GAS_%'");
+                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD"" WHERE ""TableID"" IN ('OIGN','OWOR','OITM','@GAS_LIGNE_PROD','@GAS_LIGNE_OP','@GAS_INTERF_CAT','@GAS_MACHINE','@GAS_SP_INTERF','@GAS_SP_SIROP_MP') AND (""AliasID"" LIKE 'GAS_%' OR ""TableID"" LIKE '@GAS_%')");
                 while (!rs.EoF)
                 {
                     string tid = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
