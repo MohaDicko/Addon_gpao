@@ -119,6 +119,7 @@ namespace Gaselia.Gpao.SapAddon
 
             var resizeFilter = filters.Add(BoEventTypes.et_FORM_RESIZE);
             resizeFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+            resizeFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
 
             var pressFilter = filters.Add(BoEventTypes.et_ITEM_PRESSED);
             pressFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);

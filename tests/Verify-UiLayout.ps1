@@ -62,11 +62,9 @@ $rightWidth = [Math]::Max(520, $AreaWidth - ($col3 - $col1))
 
 # Parse each Build*Tab method body
 $tabMethods = @(
-    @{ Name = "BuildCommonTab";         Pane = "SuiviProd" },
     @{ Name = "BuildCo2Tab";            Pane = "CO2" },
     @{ Name = "BuildPlasturgieTab";     Pane = "Plasturgie" },
     @{ Name = "BuildBgTab";             Pane = "BG" },
-    @{ Name = "BuildConditionnementTab";Pane = "Conditionnement" },
     @{ Name = "BuildSiroperieTab";      Pane = "Siroperie" }
 )
 
@@ -107,20 +105,26 @@ foreach ($tm in $tabMethods) {
             $vars["eachMtxH"] = [Math]::Max([int]$Matches[1], [int][Math]::Floor(($AreaHeight - [int]$Matches[2]) / 2))
             continue
         }
+        if ($line -match '^const int bgRightStep\s*=\s*(\d+);') {
+            $vars["bgRightStep"] = [int]$Matches[1]; continue
+        }
         if ($line -match '^(?:int\s+)?(y|ry)\s*=\s*top;') {
             $vars[$Matches[1]] = $baseTop; continue
         }
-        if ($line -match '^(y|ry)\s*\+=\s*RowStep\s*\+\s*SectionGap\s*\+\s*(\d+);') {
-            $vars[$Matches[1]] += $RowStep + $SectionGap + [int]$Matches[2]; continue
+        if ($line -match '^(y|ry)\s*\+=\s*(RowStep|bgRightStep)\s*\+\s*SectionGap\s*\+\s*(\d+);') {
+            $step = if ($Matches[2] -eq "bgRightStep") { $vars["bgRightStep"] } else { $RowStep }
+            $vars[$Matches[1]] += $step + $SectionGap + [int]$Matches[3]; continue
         }
-        if ($line -match '^(y|ry)\s*\+=\s*RowStep\s*\+\s*SectionGap;') {
-            $vars[$Matches[1]] += $RowStep + $SectionGap; continue
+        if ($line -match '^(y|ry)\s*\+=\s*(RowStep|bgRightStep)\s*\+\s*SectionGap;') {
+            $step = if ($Matches[2] -eq "bgRightStep") { $vars["bgRightStep"] } else { $RowStep }
+            $vars[$Matches[1]] += $step + $SectionGap; continue
         }
         if ($line -match '^(y|ry)\s*\+=\s*SectionGap\s*\+\s*(\d+);') {
             $vars[$Matches[1]] += $SectionGap + [int]$Matches[2]; continue
         }
-        if ($line -match '^(y|ry)\s*\+=\s*RowStep;') {
-            $vars[$Matches[1]] += $RowStep; continue
+        if ($line -match '^(y|ry)\s*\+=\s*(RowStep|bgRightStep);') {
+            $step = if ($Matches[2] -eq "bgRightStep") { $vars["bgRightStep"] } else { $RowStep }
+            $vars[$Matches[1]] += $step; continue
         }
         if ($line -match '^(y|ry)\s*\+=\s*SectionGap;') {
             $vars[$Matches[1]] += $SectionGap; continue
@@ -157,9 +161,40 @@ foreach ($tm in $tabMethods) {
             Add-Rect $pane "mtxSiMp" $lx ($ty + 18) $mw $mh
             if ($line -match '^ry\s*=') { $vars["ry"] = $ty + 18 + $mh }
         }
-        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceFullTrsBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^\)]+)\)') {
+        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceCommonBaseBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*[^,]+,\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*includeHeader:\s*(true|false))?\)') {
             $assignVar = $Matches[1]; $pfx = $Matches[2]
             $c1 = Eval-Expr $Matches[3]; $c2 = Eval-Expr $Matches[4]; $ty = Eval-Expr $Matches[5]
+            $incHdr = if ($Matches[6] -eq "false") { $false } else { $true }
+            if ($incHdr) {
+                Add-Rect $pane "hCm$pfx" $c1 $ty 300 15
+                $ty += $RowStep
+            }
+            Add-Rect $pane "lEq$pfx" $c1 $ty $LabelWidth 14
+            Add-Rect $pane "cEq$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
+            Add-Rect $pane "lQr$pfx" $c2 $ty $LabelWidth 14
+            Add-Rect $pane "cQr$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
+            $ty += $RowStep
+            Add-Rect $pane "lCE$pfx" $c1 $ty $LabelWidth 14
+            Add-Rect $pane "tCE$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
+            Add-Rect $pane "lNE$pfx" $c2 $ty $LabelWidth 14
+            Add-Rect $pane "tNE$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
+            $ty += $RowStep
+            Add-Rect $pane "lDD$pfx" $c1 $ty $LabelWidth 14
+            Add-Rect $pane "tDD$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
+            Add-Rect $pane "lHD$pfx" $c2 $ty $LabelWidth 14
+            Add-Rect $pane "tHD$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
+            $ty += $RowStep
+            Add-Rect $pane "lDF$pfx" $c1 $ty $LabelWidth 14
+            Add-Rect $pane "tDF$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
+            Add-Rect $pane "lHF$pfx" $c2 $ty $LabelWidth 14
+            Add-Rect $pane "tHF$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
+            $ty += $RowStep
+            if ($assignVar) { $vars[$assignVar] = $ty }
+        }
+        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceFullTrsBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*bgRightStep)?\)') {
+            $assignVar = $Matches[1]; $pfx = $Matches[2]
+            $c1 = Eval-Expr $Matches[3]; $c2 = Eval-Expr $Matches[4]; $ty = Eval-Expr $Matches[5]
+            $step = if ($line -match 'bgRightStep\)$') { $vars["bgRightStep"] } else { $RowStep }
             Add-Rect $pane "hTm$pfx" $c1 $ty 300 15
             $ty += $RowStep
             $pairs = @(
@@ -172,11 +207,11 @@ foreach ($tm in $tabMethods) {
                 Add-Rect $pane "t$($pair[0])$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
                 Add-Rect $pane "l$($pair[1])$pfx" $c2 $ty $LabelWidth 14
                 Add-Rect $pane "t$($pair[1])$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
-                $ty += $RowStep
+                $ty += $step
             }
             Add-Rect $pane "lDB$pfx" $c1 $ty $LabelWidth 14
             Add-Rect $pane "tDB$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
-            $ty += $RowStep
+            $ty += $step
             if ($assignVar) { $vars[$assignVar] = $ty }
         }
     }

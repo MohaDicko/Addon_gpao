@@ -133,3 +133,20 @@ Sources de référence officielles :
 17. TRS (`U_GAS_TRS`) = `Temps utile / Temps requis`
 18. TRG (`U_GAS_TRG`) = `Temps utile / TO`
 19. Débit bon global (`U_GAS_DEBIT_BON`) = `Quantité bonne / TO * 60`
+
+---
+
+## 4. Retours client validés (23/12/2026)
+
+1. **Ordre de production (`OWOR` / `65211`)** :
+   - Supprimer le champ *Ligne de production* (doublon avec *Code Ligne* déjà existant).
+   - Retirer le champ *Quart* (ne doit pas figurer sur l'ordre de production).
+   - Garder uniquement *Heure d'ouverture* et *Heure de fin* sans chevaucher les champs de droite, et ouverture instantanée (renommage via `GetAsXML()` sans boucle COM lente).
+2. **Entrée en stock (`OIGN` / `65214`) — Socle commun** :
+   - Transformer *Équipe* en liste déroulante (`Équipe A`, `Équipe B`, `Équipe C`, `Équipe D`).
+   - Faire figurer les 8 champs du socle commun (*Équipe*, *Code Chef Équipe*, *Nom Chef Équipe*, *Quart*, *Date Début*, *Heure Début*, *Date Fin*, *Heure Fin*) sur **chacun des onglets** (`CO₂`, `Plasturgie`, `BG`, `Siroperie`).
+3. **Onglet BG & suppression d'onglets** :
+   - Supprimer les onglets *Suivi Prod.* (`tabSP`) et *Conditionnement* (`tabCOND`).
+   - Ajouter sur l'onglet `BG` les 10 champs : *Cadence Opératoire*, *Nb Moule Fonctionnel*, *Nb Vanne Fonctionnelle*, *Préforme chargée*, *Préforme Soufflée*, *Préforme Conso. Compteur*, *Bouteille Soutirée*, *Blocage Produit (Pack)*, *Total Conforme (Pack)*, *Écart Conditionnement*.
+4. **Onglet CO₂** :
+   - Inclure la partie *Gestion du temps de production* (Temps de fonctionnement / marche, Temps d'arrêt total, Temps utile, Perte de vitesse / opératoire, et indicateurs TRS / TRG).
