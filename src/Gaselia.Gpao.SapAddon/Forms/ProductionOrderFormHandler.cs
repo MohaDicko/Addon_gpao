@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using Gaselia.Gpao.Core.Models;
 using Gaselia.Gpao.Core.Sap;
 using Gaselia.Gpao.Core.Services;
@@ -24,6 +25,9 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly HanaProductionRepository _repository;
         private readonly bool _uiOnlyMode;
         private readonly Dictionary<string, (int Width, int Height)> _lastFormSizes = new Dictionary<string, (int Width, int Height)>();
+        private static bool _uidsLoaded;
+        private static string _cachedStartLabelUid;
+        private static string _cachedCloseLabelUid;
 
         public ProductionOrderFormHandler(
             Application sboApp,
@@ -132,10 +136,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
             try
             {
                 var (colLeft, baseTop) = ComputeOrderAnchor(form);
-                SetItemRect(form, "lblHOuv", colLeft, baseTop, 110, 14);
-                SetItemRect(form, "txtHOuv", colLeft + 115, baseTop, 90, 14);
-                SetItemRect(form, "lblHFin", colLeft, baseTop + 18, 110, 14);
-                SetItemRect(form, "txtHFin", colLeft + 115, baseTop + 18, 90, 14);
+                SetItemRect(form, "lblHOuv", colLeft, baseTop, 118, 14);
+                SetItemRect(form, "txtHOuv", colLeft + 122, baseTop, 90, 14);
+                SetItemRect(form, "lblHFin", colLeft, baseTop + 18, 118, 14);
+                SetItemRect(form, "txtHFin", colLeft + 122, baseTop + 18, 90, 14);
             }
             finally
             {
@@ -179,13 +183,40 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static void RenameOrderDateLabelsFast(Form form)
         {
-            // UIDs candidats des libellés de dates sur l'écran SAP B1 65211 (Ordre de production)
-            foreach (string uid in new[] { "19", "21", "23", "25", "27", "29", "31", "33", "35", "200", "201", "205", "207" })
+            string stampFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-owor-uids.stamp");
+            if (!_uidsLoaded && File.Exists(stampFile))
             {
-                var swUid = Stopwatch.StartNew();
                 try
                 {
-                    var it = form.Items.Item(uid);
+                    var parts = File.ReadAllText(stampFile).Split('|');
+                    if (parts.Length >= 2)
+                    {
+                        _cachedStartLabelUid = parts[0].Trim();
+                        _cachedCloseLabelUid = parts[1].Trim();
+                        _uidsLoaded = true;
+                    }
+                }
+                catch { }
+            }
+
+            if (_uidsLoaded)
+            {
+                if (!string.IsNullOrEmpty(_cachedStartLabelUid))
+                    TrySetStaticCaption(form, _cachedStartLabelUid, "Date d'ouverture");
+                if (!string.IsNullOrEmpty(_cachedCloseLabelUid))
+                    TrySetStaticCaption(form, _cachedCloseLabelUid, "Date de fin");
+                return;
+            }
+
+            // Découverte unique au tout premier lancement puis mise en cache disque permanente
+            _cachedStartLabelUid = string.Empty;
+            _cachedCloseLabelUid = string.Empty;
+            int count = form.Items.Count;
+            for (int idx = 0; idx < count; idx++)
+            {
+                try
+                {
+                    var it = form.Items.Item(idx);
                     if (it.Type != BoFormItemTypes.it_STATIC) continue;
                     var st = (StaticText)it.Specific;
                     string caption = st.Caption;
@@ -193,22 +224,28 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
                     if (caption.IndexOf("lancement", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
+                        _cachedStartLabelUid = it.UniqueID;
                         st.Caption = "Date d'ouverture";
-                        GpaoDiagnostics.Log($"  [OWOR RENAME] uid={uid} '{caption}' -> 'Date d'ouverture' ({swUid.ElapsedMilliseconds}ms)");
                     }
                     else if (caption.IndexOf("clôture", StringComparison.OrdinalIgnoreCase) >= 0 ||
                              caption.IndexOf("cloture", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
+                        _cachedCloseLabelUid = it.UniqueID;
                         st.Caption = "Date de fin";
-                        GpaoDiagnostics.Log($"  [OWOR RENAME] uid={uid} '{caption}' -> 'Date de fin' ({swUid.ElapsedMilliseconds}ms)");
                     }
                 }
-                catch
-                {
-                    if (swUid.ElapsedMilliseconds > 20)
-                        GpaoDiagnostics.Log($"  [OWOR RENAME MISS] uid={uid} threw after {swUid.ElapsedMilliseconds}ms");
-                }
+                catch { }
             }
+
+            _uidsLoaded = true;
+            try { File.WriteAllText(stampFile, $"{_cachedStartLabelUid}|{_cachedCloseLabelUid}"); } catch { }
+            GpaoDiagnostics.Log($"  [OWOR RENAME CACHED] startUid='{_cachedStartLabelUid}', closeUid='{_cachedCloseLabelUid}'");
+        }
+
+        private static void TrySetStaticCaption(Form form, string uid, string newCaption)
+        {
+            try { ((StaticText)form.Items.Item(uid).Specific).Caption = newCaption; }
+            catch { }
         }
 
         private static void AddBoundEditText(Form form, string lblUid, string txtUid, string caption, string udfAlias, int left, int top)
@@ -218,13 +255,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 var lbl = form.Items.Add(lblUid, BoFormItemTypes.it_STATIC);
                 lbl.Top = top;
                 lbl.Left = left;
-                lbl.Width = 110;
+                lbl.Width = 118;
                 lbl.Height = 14;
                 ((StaticText)lbl.Specific).Caption = caption;
 
                 var txt = form.Items.Add(txtUid, BoFormItemTypes.it_EDIT);
                 txt.Top = top;
-                txt.Left = left + 115;
+                txt.Left = left + 122;
                 txt.Width = 90;
                 txt.Height = 14;
                 ((EditText)txt.Specific).DataBind.SetBound(true, "OWOR", udfAlias);
