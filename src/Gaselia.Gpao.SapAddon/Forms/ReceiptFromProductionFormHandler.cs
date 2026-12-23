@@ -47,6 +47,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly bool _uiOnlyMode;
         private readonly Dictionary<string, (int Width, int Height)> _lastFormSizes = new Dictionary<string, (int Width, int Height)>();
         private readonly Dictionary<string, HashSet<int>> _builtPanes = new Dictionary<string, HashSet<int>>();
+        private static string _cachedAnchorFolderUid;
 
         [ThreadStatic]
         private static StringBuilder _batchItemsXml;
@@ -1073,13 +1074,30 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static string FindLastFolderUid(Form form, string preferredUid)
         {
-            try
+            if (!string.IsNullOrEmpty(_cachedAnchorFolderUid))
             {
-                var pref = form.Items.Item(preferredUid);
-                if (pref != null && pref.Type == BoFormItemTypes.it_FOLDER)
-                    return preferredUid;
+                try
+                {
+                    var cached = form.Items.Item(_cachedAnchorFolderUid);
+                    if (cached != null && cached.Type == BoFormItemTypes.it_FOLDER)
+                        return _cachedAnchorFolderUid;
+                }
+                catch { }
             }
-            catch { }
+
+            foreach (string candidate in new[] { preferredUid, "1320002138", "255000008", "112", "57" })
+            {
+                try
+                {
+                    var pref = form.Items.Item(candidate);
+                    if (pref != null && pref.Type == BoFormItemTypes.it_FOLDER)
+                    {
+                        _cachedAnchorFolderUid = candidate;
+                        return candidate;
+                    }
+                }
+                catch { }
+            }
 
             string bestUid = preferredUid;
             int maxRight = -1;
@@ -1092,6 +1110,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     bestUid = it.UniqueID;
                 }
             }
+            _cachedAnchorFolderUid = bestUid;
+            GpaoDiagnostics.Log($"[OIGN FOLDER ANCHOR] discovered={bestUid}");
             return bestUid;
         }
 
