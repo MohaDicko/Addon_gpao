@@ -312,7 +312,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private void BuildPlasturgieTab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth, int areaHeight)
         {
             const int p = PanePlasturgie;
-            int y = PlaceCommonBaseBlock(form, createMissing, p, "Pl", ProductionUnitType.PlasturgiePreforme, col1, col2, top);
+            int y = PlaceCommonBaseBlock(form, createMissing, p, "Pl", ProductionUnitType.Plasturgie, col1, col2, top);
             y += SectionGap;
 
             PlaceHeader(form, createMissing, p, "hPl1", "| Identification et conditionnement", col1, y);

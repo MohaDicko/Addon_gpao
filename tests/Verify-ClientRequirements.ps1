@@ -67,6 +67,13 @@ foreach ($u in $oignUdfs) { Assert-True ($meta -match """$u""") "Missing OIGN UD
 $oworUdfs = [regex]::Matches($owor, '"U_(GAS_[^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
 foreach ($u in $oworUdfs) { Assert-True ($meta -match """$u""") "Missing OWOR UDF in SapMetadataInstaller: $u" }
 
+# 7. Verify all ProductionUnitType enum references exist in Enums.cs
+$enums = Get-Content "src\Gaselia.Gpao.Core\Models\Enums.cs" -Raw
+foreach ($m in [regex]::Matches($rfp, 'ProductionUnitType\.([A-Za-z0-9_]+)')) {
+    $val = $m.Groups[1].Value
+    Assert-True ($enums -match "\b$val\b") "Unknown ProductionUnitType.$val in ReceiptFromProductionFormHandler.cs"
+}
+
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Error $_ }
     exit 1
