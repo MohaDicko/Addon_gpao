@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Windows.Forms;
 using Gaselia.Gpao.Core.Sap;
 using Gaselia.Gpao.Core.Services;
@@ -26,7 +29,10 @@ namespace Gaselia.Gpao.SapAddon
         {
             try
             {
+                GpaoDiagnostics.Init();
+                var swBoot = Stopwatch.StartNew();
                 ConnectToSapB1(args);
+                GpaoDiagnostics.Log($"[BOOT] ConnectToSapB1 completed in {swBoot.ElapsedMilliseconds}ms");
 
                 var repository = new HanaProductionRepository(new SapHanaQueryExecutor(_sboCompany));
                 var visibilityService = new TabVisibilityService();
@@ -39,11 +45,13 @@ namespace Gaselia.Gpao.SapAddon
 
                 ApplyEventFilters();
                 _sboApp.AppEvent += OnAppEvent;
+                _sboApp.MenuEvent += OnMenuEvent;
                 _sboApp.ItemEvent += OnItemEvent;
                 _sboApp.FormDataEvent += OnFormDataEvent;
+                GpaoDiagnostics.Log($"[BOOT] Event handlers & filters registered at {swBoot.ElapsedMilliseconds}ms (Log: {GpaoDiagnostics.LogFilePath})");
 
                 _sboApp.StatusBar.SetText(
-                    "Addon GPAO Gasélia (Suivi Production RG-SP-01..19) démarré avec succès.",
+                    "Addon GPAO Gasélia démarré avec succès.",
                     BoMessageTime.bmt_Short,
                     BoStatusBarMessageType.smt_Success);
 
@@ -53,21 +61,27 @@ namespace Gaselia.Gpao.SapAddon
                 {
                     initTimer.Stop();
                     initTimer.Dispose();
+                    var swSchema = Stopwatch.StartNew();
+                    GpaoDiagnostics.Log("[SCHEMA] Starting EnsureSchemaExists...");
                     try
                     {
                         var installer = new SapMetadataInstaller(_sboCompany);
                         installer.EnsureSchemaExists(msg =>
                         {
+                            GpaoDiagnostics.Log($"[SCHEMA] {msg}");
                             try { _sboApp.StatusBar.SetText(msg, BoMessageTime.bmt_Short, BoStatusBarMessageType.smt_Warning); }
                             catch { }
                         });
+                        swSchema.Stop();
+                        GpaoDiagnostics.Log($"[SCHEMA] EnsureSchemaExists completed in {swSchema.ElapsedMilliseconds}ms");
                         _sboApp.StatusBar.SetText(
-                            "Addon GPAO Gasélia : schéma UDT/UDF prêt.",
+                            $"Addon GPAO Gasélia : schéma UDT/UDF prêt ({swSchema.ElapsedMilliseconds}ms).",
                             BoMessageTime.bmt_Short,
                             BoStatusBarMessageType.smt_Success);
                     }
                     catch (Exception ex)
                     {
+                        GpaoDiagnostics.Log($"[SCHEMA ERROR] after {swSchema.ElapsedMilliseconds}ms: {ex}");
                         try
                         {
                             _sboApp.StatusBar.SetText(
@@ -84,6 +98,7 @@ namespace Gaselia.Gpao.SapAddon
             }
             catch (Exception ex)
             {
+                GpaoDiagnostics.Log($"[FATAL] {ex}");
                 MessageBox.Show(
                     $"Erreur fatale au démarrage de l'addon GPAO : {ex.Message}",
                     "Addon GPAO Gasélia",
@@ -94,6 +109,7 @@ namespace Gaselia.Gpao.SapAddon
 
         private static void ConnectToSapB1(string[] args)
         {
+            var sw = Stopwatch.StartNew();
             var guiApi = new SboGuiApi();
             string connStr = args.Length > 0
                 ? args[0]
@@ -101,8 +117,11 @@ namespace Gaselia.Gpao.SapAddon
 
             guiApi.Connect(connStr);
             _sboApp = guiApi.GetApplication(-1);
+            GpaoDiagnostics.Log($"[CONNECT] UI API connected in {sw.ElapsedMilliseconds}ms");
 
+            sw.Restart();
             _sboCompany = (Company)_sboApp.Company.GetDICompany();
+            GpaoDiagnostics.Log($"[CONNECT] DI API GetDICompany() completed in {sw.ElapsedMilliseconds}ms (Connected={_sboCompany?.Connected})");
             if (!_sboCompany.Connected)
             {
                 throw new InvalidOperationException("Impossible d'obtenir la connexion DI API via Single Sign-On.");
@@ -112,6 +131,8 @@ namespace Gaselia.Gpao.SapAddon
         private static void ApplyEventFilters()
         {
             var filters = new EventFilters();
+
+            filters.Add(BoEventTypes.et_MENU_CLICK);
 
             var loadFilter = filters.Add(BoEventTypes.et_FORM_LOAD);
             loadFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
@@ -137,6 +158,21 @@ namespace Gaselia.Gpao.SapAddon
             dataAddFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
 
             _sboApp.SetFilter(filters);
+        }
+
+        private static void OnMenuEvent(ref MenuEvent pVal, out bool bubbleEvent)
+        {
+            bubbleEvent = true;
+            if (pVal.BeforeAction)
+            {
+                GpaoDiagnostics.MarkMenuClick(pVal.MenuUID);
+            }
+            else
+            {
+                long elapsed = GpaoDiagnostics.ElapsedSinceMenuClick(pVal.MenuUID);
+                if (elapsed >= 0)
+                    GpaoDiagnostics.Log($"[MENU DONE] MenuUID={pVal.MenuUID} total={elapsed}ms");
+            }
         }
 
         private static void OnItemEvent(string formUid, ref ItemEvent pVal, out bool bubbleEvent)
@@ -177,12 +213,92 @@ namespace Gaselia.Gpao.SapAddon
 
         private static void OnAppEvent(BoAppEventTypes eventType)
         {
+            GpaoDiagnostics.Log($"[APP_EVENT] {eventType}");
             if (eventType == BoAppEventTypes.aet_ShutDown ||
                 eventType == BoAppEventTypes.aet_CompanyChanged ||
                 eventType == BoAppEventTypes.aet_ServerTerminition)
             {
                 System.Windows.Forms.Application.Exit();
             }
+        }
+    }
+
+    public static class GpaoDiagnostics
+    {
+        private static readonly object Sync = new object();
+        private static readonly Dictionary<string, Stopwatch> FormLoadWatches = new Dictionary<string, Stopwatch>();
+        private static readonly Dictionary<string, Stopwatch> MenuWatches = new Dictionary<string, Stopwatch>();
+
+        public static string LogFilePath { get; private set; } =
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-diagnostic.log");
+
+        public static void Init()
+        {
+            try
+            {
+                File.WriteAllText(LogFilePath, $"=== GPAO Diagnostic Session Started {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} (PID={Process.GetCurrentProcess().Id}) ==={Environment.NewLine}");
+            }
+            catch { }
+        }
+
+        public static void Log(string message)
+        {
+            string line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}";
+            try
+            {
+                lock (Sync)
+                {
+                    File.AppendAllText(LogFilePath, line + Environment.NewLine);
+                }
+            }
+            catch { }
+            Trace.WriteLine(line);
+        }
+
+        public static void MarkMenuClick(string menuUid)
+        {
+            Log($"[MENU CLICK] MenuUID={menuUid} (BeforeAction=True)");
+            lock (Sync)
+            {
+                MenuWatches[menuUid] = Stopwatch.StartNew();
+            }
+        }
+
+        public static long ElapsedSinceMenuClick(string menuUid)
+        {
+            lock (Sync)
+            {
+                if (MenuWatches.TryGetValue(menuUid, out var sw))
+                {
+                    sw.Stop();
+                    MenuWatches.Remove(menuUid);
+                    return sw.ElapsedMilliseconds;
+                }
+            }
+            return -1;
+        }
+
+        public static void MarkFormLoadBefore(string formUid, string formTypeEx)
+        {
+            Log($"[FORM_LOAD BEFORE] type={formTypeEx} uid={formUid}");
+            lock (Sync)
+            {
+                FormLoadWatches[formUid] = Stopwatch.StartNew();
+            }
+        }
+
+        public static long ElapsedSinceFormLoadBefore(string formUid)
+        {
+            lock (Sync)
+            {
+                if (FormLoadWatches.TryGetValue(formUid, out var sw))
+                {
+                    sw.Stop();
+                    FormLoadWatches.Remove(formUid);
+                    return sw.ElapsedMilliseconds;
+                }
+            }
+            return -1;
         }
     }
 }

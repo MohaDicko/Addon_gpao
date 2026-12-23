@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -64,17 +65,31 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         public void HandleItemEvent(string formUid, ref ItemEvent pVal, ref bool bubbleEvent)
         {
+            if (pVal.EventType == BoEventTypes.et_FORM_LOAD && pVal.BeforeAction)
+            {
+                GpaoDiagnostics.MarkFormLoadBefore(formUid, FormTypeEx);
+                return;
+            }
+
             if (pVal.EventType == BoEventTypes.et_FORM_LOAD && !pVal.BeforeAction)
             {
+                long sapInternalMs = GpaoDiagnostics.ElapsedSinceFormLoadBefore(formUid);
+                var sw = Stopwatch.StartNew();
                 var form = _sboApp.Forms.Item(formUid);
                 InitializeCustomTabs(form);
+                sw.Stop();
+                GpaoDiagnostics.Log($"[OIGN 65214 LOAD] SAP_internal={sapInternalMs}ms | GPAO_total={sw.ElapsedMilliseconds}ms");
                 return;
             }
 
             if (pVal.EventType == BoEventTypes.et_FORM_RESIZE && !pVal.BeforeAction)
             {
+                var sw = Stopwatch.StartNew();
                 var form = _sboApp.Forms.Item(formUid);
                 RelayoutCustomTabs(form);
+                sw.Stop();
+                if (sw.ElapsedMilliseconds > 5)
+                    GpaoDiagnostics.Log($"[OIGN 65214 RESIZE] form={formUid} in {sw.ElapsedMilliseconds}ms");
                 return;
             }
 

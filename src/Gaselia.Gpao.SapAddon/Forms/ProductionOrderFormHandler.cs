@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Gaselia.Gpao.Core.Models;
 using Gaselia.Gpao.Core.Sap;
 using Gaselia.Gpao.Core.Services;
@@ -38,45 +39,87 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         public void HandleItemEvent(string formUid, ref ItemEvent pVal, ref bool bubbleEvent)
         {
-            if (pVal.EventType == BoEventTypes.et_FORM_LOAD && !pVal.BeforeAction)
+            if (pVal.EventType == BoEventTypes.et_FORM_LOAD && pVal.BeforeAction)
             {
-                var form = _sboApp.Forms.Item(formUid);
-                ApplyOrderCustomizations(form);
-            }
-            else if (pVal.EventType == BoEventTypes.et_FORM_RESIZE && !pVal.BeforeAction)
-            {
-                var form = _sboApp.Forms.Item(formUid);
-                LayoutOrderCustomFields(form);
-            }
-        }
-
-        private void ApplyOrderCustomizations(Form form)
-        {
-            if (ItemExists(form, "txtHOuv"))
-            {
-                LayoutOrderCustomFields(form);
+                GpaoDiagnostics.MarkFormLoadBefore(formUid, FormTypeEx);
                 return;
             }
 
-            form.Freeze(true);
-            try
+            if (pVal.EventType == BoEventTypes.et_FORM_LOAD && !pVal.BeforeAction)
             {
-                // Renommage instantané par UIDs candidats ciblés (<5 ms)
-                RenameOrderDateLabelsFast(form);
+                long sapInternalMs = GpaoDiagnostics.ElapsedSinceFormLoadBefore(formUid);
+                var swTotal = Stopwatch.StartNew();
+                var swStep = Stopwatch.StartNew();
+                var form = _sboApp.Forms.Item(formUid);
+                long getFormMs = swStep.ElapsedMilliseconds;
 
-                var (colLeft, baseTop) = ComputeOrderAnchor(form);
-                AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", colLeft, baseTop);
-                AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", colLeft, baseTop + 18);
+                ApplyOrderCustomizations(form, out string detailTiming);
+                swTotal.Stop();
+
+                string summary = $"[OWOR 65211 LOAD] SAP_internal={sapInternalMs}ms | GPAO_total={swTotal.ElapsedMilliseconds}ms (GetForm={getFormMs}ms, {detailTiming})";
+                GpaoDiagnostics.Log(summary);
+                try
+                {
+                    _sboApp.StatusBar.SetText(summary, BoMessageTime.bmt_Medium, BoStatusBarMessageType.smt_Warning);
+                }
+                catch { }
             }
-            finally
+            else if (pVal.EventType == BoEventTypes.et_FORM_RESIZE && !pVal.BeforeAction)
             {
-                form.Freeze(false);
+                var sw = Stopwatch.StartNew();
+                var form = _sboApp.Forms.Item(formUid);
+                bool didWork = LayoutOrderCustomFields(form);
+                sw.Stop();
+                GpaoDiagnostics.Log($"[OWOR 65211 RESIZE] form={formUid} applied={didWork} in {sw.ElapsedMilliseconds}ms");
             }
         }
 
-        private void LayoutOrderCustomFields(Form form)
+        private void ApplyOrderCustomizations(Form form, out string detailTiming)
         {
-            if (!ItemExists(form, "txtHOuv")) return;
+            var sw = Stopwatch.StartNew();
+            if (ItemExists(form, "txtHOuv"))
+            {
+                long existsMs = sw.ElapsedMilliseconds;
+                LayoutOrderCustomFields(form);
+                detailTiming = $"AlreadyExists={existsMs}ms, Relayout={sw.ElapsedMilliseconds - existsMs}ms";
+                return;
+            }
+            long checkExistsMs = sw.ElapsedMilliseconds;
+
+            sw.Restart();
+            form.Freeze(true);
+            long freezeOnMs = sw.ElapsedMilliseconds;
+            long renameMs = 0, anchorMs = 0, addFieldsMs = 0, freezeOffMs = 0;
+            try
+            {
+                // Renommage instantané par UIDs candidats ciblés (<5 ms)
+                sw.Restart();
+                RenameOrderDateLabelsFast(form);
+                renameMs = sw.ElapsedMilliseconds;
+
+                sw.Restart();
+                var (colLeft, baseTop) = ComputeOrderAnchor(form);
+                anchorMs = sw.ElapsedMilliseconds;
+
+                sw.Restart();
+                AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", colLeft, baseTop);
+                AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", colLeft, baseTop + 18);
+                addFieldsMs = sw.ElapsedMilliseconds;
+
+                try { _lastFormSizes[form.UniqueID] = (form.Width, form.Height); } catch { }
+            }
+            finally
+            {
+                sw.Restart();
+                form.Freeze(false);
+                freezeOffMs = sw.ElapsedMilliseconds;
+            }
+            detailTiming = $"CheckExists={checkExistsMs}ms, FreezeOn={freezeOnMs}ms, Rename={renameMs}ms, Anchor={anchorMs}ms, AddFields={addFieldsMs}ms, FreezeOff={freezeOffMs}ms";
+        }
+
+        private bool LayoutOrderCustomFields(Form form)
+        {
+            if (!ItemExists(form, "txtHOuv")) return false;
 
             try
             {
@@ -84,7 +127,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     Math.Abs(prev.Width - form.Width) < 2 &&
                     Math.Abs(prev.Height - form.Height) < 2)
                 {
-                    return;
+                    return false;
                 }
                 _lastFormSizes[form.UniqueID] = (form.Width, form.Height);
             }
@@ -103,6 +146,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             {
                 form.Freeze(false);
             }
+            return true;
         }
 
         private static (int ColLeft, int BaseTop) ComputeOrderAnchor(Form form)
@@ -143,6 +187,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             // UIDs candidats des libellés de dates sur l'écran SAP B1 65211 (Ordre de production)
             foreach (string uid in new[] { "19", "21", "23", "25", "27", "29", "31", "33", "35", "200", "201", "205", "207" })
             {
+                var swUid = Stopwatch.StartNew();
                 try
                 {
                     var it = form.Items.Item(uid);
@@ -154,14 +199,20 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     if (caption.IndexOf("lancement", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         st.Caption = "Date d'ouverture";
+                        GpaoDiagnostics.Log($"  [OWOR RENAME] uid={uid} '{caption}' -> 'Date d'ouverture' ({swUid.ElapsedMilliseconds}ms)");
                     }
                     else if (caption.IndexOf("clôture", StringComparison.OrdinalIgnoreCase) >= 0 ||
                              caption.IndexOf("cloture", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         st.Caption = "Date de fin";
+                        GpaoDiagnostics.Log($"  [OWOR RENAME] uid={uid} '{caption}' -> 'Date de fin' ({swUid.ElapsedMilliseconds}ms)");
                     }
                 }
-                catch { }
+                catch
+                {
+                    if (swUid.ElapsedMilliseconds > 20)
+                        GpaoDiagnostics.Log($"  [OWOR RENAME MISS] uid={uid} threw after {swUid.ElapsedMilliseconds}ms");
+                }
             }
         }
 

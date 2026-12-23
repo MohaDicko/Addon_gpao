@@ -230,13 +230,14 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
 
         private void LoadExistingMetadata()
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             _existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _existingFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var rs = (Recordset)_company.GetBusinessObject(BoObjectTypes.BoRecordset);
             try
             {
-                rs.DoQuery(@"SELECT ""TableName"" FROM ""OUTB""");
+                rs.DoQuery(@"SELECT ""TableName"" FROM ""OUTB"" WHERE ""TableName"" LIKE 'GAS_%'");
                 while (!rs.EoF)
                 {
                     string tbl = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
@@ -244,7 +245,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                     rs.MoveNext();
                 }
 
-                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD""");
+                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD"" WHERE ""AliasID"" LIKE 'GAS_%' OR ""TableID"" LIKE '@GAS_%'");
                 while (!rs.EoF)
                 {
                     string tid = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
@@ -253,6 +254,8 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                         _existingFields.Add($"{tid}.{aid}");
                     rs.MoveNext();
                 }
+                sw.Stop();
+                GpaoDiagnostics.Log($"[SCHEMA] LoadExistingMetadata: tables={_existingTables.Count}, fields={_existingFields.Count} in {sw.ElapsedMilliseconds} ms");
             }
             finally
             {
