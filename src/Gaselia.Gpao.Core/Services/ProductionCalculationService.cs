@@ -218,22 +218,13 @@ namespace Gaselia.Gpao.Core.Services
 
         /// <summary>
         /// RG-SP-16 : Calculs de l'onglet Siroperie.
-        /// Volume sirop fini produit = Volume sirop simple + eau de dilution - pertes et purges.
+        /// Le volume sirop fini est saisi par l'opérateur et contrôlé lors de la validation.
         /// </summary>
         public void RecalculateSiroperie(ProductionTrackingDocument doc)
         {
             if (!string.IsNullOrEmpty(doc.Item?.ItemName))
             {
                 doc.Siroperie.ProductName = doc.Item.ItemName;
-            }
-
-            if (doc.Siroperie.SimpleSyrupVolumeL.HasValue && doc.Siroperie.DilutionWaterVolumeL.HasValue)
-            {
-                decimal losses = doc.Siroperie.LossesAndPurgesL ?? 0m;
-                doc.Siroperie.FinishedSyrupProducedVolumeL =
-                    doc.Siroperie.SimpleSyrupVolumeL.Value +
-                    doc.Siroperie.DilutionWaterVolumeL.Value -
-                    losses;
             }
         }
 
@@ -311,6 +302,13 @@ namespace Gaselia.Gpao.Core.Services
                     // Slide 9 : CO2 = kg stockés
                     goodQty = doc.Co2.StoredQty;
                     scrapAndSampleQty = Math.Max(0m, doc.Co2.ProducedQty - doc.Co2.StoredQty);
+                    break;
+
+                case ProductionUnitType.Siroperie:
+                    // RG-SI-61/62 : les quantités de sirop sont exprimées en litres.
+                    decimal syrupLosses = Math.Max(0m, doc.Siroperie.LossesAndPurgesL ?? 0m);
+                    goodQty = Math.Max(0m, (doc.Siroperie.FinishedSyrupProducedVolumeL ?? 0m) - syrupLosses);
+                    scrapAndSampleQty = syrupLosses;
                     break;
 
                 case ProductionUnitType.Plasturgie:

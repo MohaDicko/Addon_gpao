@@ -3,6 +3,10 @@
 Sources de référence officielles :
 1. **Règles de Gestion V1** (06 août 2026) — `RG-SP-01` à `RG-SP-13` (Écran `OIGN` / `65214`)
 2. **Maquettes V3** (18 novembre 2026) — `RG-SP-10` à `RG-SP-19` (Écrans `OIGN` / `65214` et `OWOR` / `65211`)
+3. **Règles de gestion V3 client** — [document source](./client-references/Regles%20de%20gestion%20GPAO%20SAP%20-%20BG%20Siroperie%20Plasturgie%20CO2%20V3.docx)
+4. **Compte rendu de revue client du 24 décembre 2026** — [transcription source](./client-references/Echanges%20sur%20les%20règles%20de%20gestion%20de%20l%27Addon%20GPAO.docx)
+
+Les deux documents client sont conservés dans `docs/client-references/`. La revue précise que les paramètres et données métier annoncés comme « à fournir » ou « à valider » restent à confirmer ; elle identifie également le socle commun et BG comme première étape de recette.
 
 ---
 

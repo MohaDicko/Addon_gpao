@@ -121,11 +121,17 @@ namespace Gaselia.Gpao.Core.Models
     public class ValidationResult
     {
         public List<ValidationError> Errors { get; } = new List<ValidationError>();
+        public List<ValidationError> Warnings { get; } = new List<ValidationError>();
         public bool IsValid => Errors.Count == 0;
 
         public void AddError(string ruleCode, string fieldName, string message)
         {
             Errors.Add(new ValidationError(ruleCode, fieldName, message));
+        }
+
+        public void AddWarning(string ruleCode, string fieldName, string message)
+        {
+            Warnings.Add(new ValidationError(ruleCode, fieldName, message));
         }
     }
 }

@@ -355,24 +355,35 @@ namespace Gaselia.Gpao.Core.Services
             RequireStrictlyPositive(s.FinishedSyrupBrix, "SiroperieBrixFini", "Brix sirop fini (°Bx)", result);
             RequireStrictlyPositive(s.FinishedSyrupProducedVolumeL, "SiroperieVolFini", "Volume sirop fini produit (L)", result);
             RequireStrictlyPositive(s.TransferredVolumeL, "SiroperieVolTransfere", "Volume transféré (L)", result);
+            RequireNonNegative(s.TankResidualVolumeL, "SiroperieVolResiduel", "Volume résiduel cuve (L)", result);
+            RequireNonNegative(s.LossesAndPurgesL, "SiroperiePertes", "Pertes et purges (L)", result);
 
-            // RG-SP-16 : Brix sirop fini dans la tolérance de la recette
+            // RG-SI-23/25 : Les écarts au référentiel recette demandent confirmation.
             if (s.FinishedSyrupBrix.HasValue && doc.Item != null)
             {
                 if (doc.Item.TargetBrixMin.HasValue && s.FinishedSyrupBrix.Value < doc.Item.TargetBrixMin.Value)
                 {
-                    result.AddError(
-                        "RG-SP-16",
+                    result.AddWarning(
+                        "RG-SI-25",
                         "SiroperieBrixFini",
                         $"Le Brix sirop fini ({s.FinishedSyrupBrix.Value} °Bx) est inférieur à la tolérance minimale ({doc.Item.TargetBrixMin.Value} °Bx).");
                 }
                 if (doc.Item.TargetBrixMax.HasValue && s.FinishedSyrupBrix.Value > doc.Item.TargetBrixMax.Value)
                 {
-                    result.AddError(
-                        "RG-SP-16",
+                    result.AddWarning(
+                        "RG-SI-25",
                         "SiroperieBrixFini",
                         $"Le Brix sirop fini ({s.FinishedSyrupBrix.Value} °Bx) dépasse la tolérance maximale ({doc.Item.TargetBrixMax.Value} °Bx).");
                 }
+            }
+
+            if (s.SimpleSyrupBrix.HasValue && s.FinishedSyrupBrix.HasValue &&
+                s.FinishedSyrupBrix.Value > s.SimpleSyrupBrix.Value)
+            {
+                result.AddWarning(
+                    "RG-SI-25",
+                    "SiroperieBrixFini",
+                    "Le Brix sirop fini dépasse le Brix du sirop simple.");
             }
 
             // RG-SP-16 : Volume transféré <= Volume sirop fini produit
@@ -383,6 +394,30 @@ namespace Gaselia.Gpao.Core.Services
                     "RG-SP-16",
                     "SiroperieVolTransfere",
                     $"Le volume transféré ({s.TransferredVolumeL.Value} L) ne peut pas dépasser le volume de sirop fini produit ({s.FinishedSyrupProducedVolumeL.Value} L).");
+            }
+
+            if (s.TransferredVolumeL.HasValue &&
+                s.TankResidualVolumeL.HasValue &&
+                s.FinishedSyrupProducedVolumeL.HasValue &&
+                s.TankResidualVolumeL.Value > s.FinishedSyrupProducedVolumeL.Value - s.TransferredVolumeL.Value)
+            {
+                result.AddError(
+                    "RG-SI-32",
+                    "SiroperieVolResiduel",
+                    "Le volume résiduel cuve ne peut pas dépasser le volume sirop fini moins le volume transféré.");
+            }
+
+            if (s.FinishedSyrupProducedVolumeL.HasValue &&
+                s.TransferredVolumeL.HasValue &&
+                s.TankResidualVolumeL.HasValue &&
+                s.LossesAndPurgesL.HasValue &&
+                s.FinishedSyrupProducedVolumeL.Value !=
+                    s.TransferredVolumeL.Value + s.TankResidualVolumeL.Value + s.LossesAndPurgesL.Value)
+            {
+                result.AddWarning(
+                    "RG-SI-33",
+                    "SiroperieVolFini",
+                    "Le volume sirop fini doit être égal au volume transféré + volume résiduel cuve + pertes et purges.");
             }
         }
 
@@ -425,6 +460,14 @@ namespace Gaselia.Gpao.Core.Services
             if (!value.HasValue || value.Value <= 0)
             {
                 result.AddError("RG-SP-06", fieldName, $"Le champ « {label} » est obligatoire et doit être strictement supérieur à zéro.");
+            }
+        }
+
+        private static void RequireNonNegative(decimal? value, string fieldName, string label, ValidationResult result)
+        {
+            if (!value.HasValue || value.Value < 0m)
+            {
+                result.AddError("RG-SI-32", fieldName, $"Le champ « {label} » est obligatoire et ne peut pas être négatif.");
             }
         }
     }

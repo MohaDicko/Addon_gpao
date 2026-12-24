@@ -224,6 +224,22 @@ namespace Gaselia.Gpao.SapAddon.Forms
                             string.Join("\n• ", topErrors) +
                             suffix);
                     }
+                    else if (validation.Warnings.Count > 0)
+                    {
+                        var warnings = validation.Warnings
+                            .Select(w => $"[{w.RuleCode}] {w.Message}");
+                        int answer = _sboApp.MessageBox(
+                            $"Alerte GPAO ({validation.Warnings.Count} avertissement(s)) :\n\n• " +
+                            string.Join("\n• ", warnings) +
+                            "\n\nContinuer malgré cet écart ?",
+                            2,
+                            "Continuer",
+                            "Annuler");
+                        if (answer != 1)
+                        {
+                            bubbleEvent = false;
+                        }
+                    }
                 }
             }
         }

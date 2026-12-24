@@ -243,6 +243,7 @@ namespace Gaselia.Gpao.Tests
         {
             var doc = CreateValidBottlingDocument();
             doc.Line.UnitType = ProductionUnitType.Siroperie;
+            doc.Line.NominalCadence = 12000m;
             doc.Item.TargetBrixMin = 48.0m;
             doc.Item.TargetBrixMax = 49.0m;
             doc.Siroperie = new SiroperieTrackingData
@@ -252,20 +253,36 @@ namespace Gaselia.Gpao.Tests
                 SyrupType = SyrupType.Compose,
                 SimpleSyrupVolumeL = 6200,
                 DilutionWaterVolumeL = 4270,
-                LossesAndPurgesL = 70,
+                FinishedSyrupProducedVolumeL = 10500,
+                TransferredVolumeL = 10200,
+                TankResidualVolumeL = 200,
+                LossesAndPurgesL = 100,
                 FinishedSyrupBrix = 48.6m,
-                TransferredVolumeL = 10150
             };
 
-            _calculator.RecalculateAll(doc);
-            Assert.Equal(10400m, doc.Siroperie.FinishedSyrupProducedVolumeL);
-            Assert.True(_validator.Validate(doc).IsValid);
+            var trs = _calculator.RecalculateAll(doc);
+            var valid = _validator.Validate(doc);
+            Assert.Equal(10500m, doc.Siroperie.FinishedSyrupProducedVolumeL);
+            Assert.True(valid.IsValid, string.Join(" | ", valid.Errors.Select(e => e.Message)));
+            Assert.Equal(0, valid.Warnings.Count);
+            Assert.Equal(10500m, trs.ProducedQuantityUnits);
+            Assert.Equal(10400m, trs.GoodQuantityUnits);
+            Assert.Equal(0.5m, trs.QualityLossMin);
 
             // Brix hors tolérance et volume transféré > volume produit
             doc.Siroperie.FinishedSyrupBrix = 51.0m;
-            doc.Siroperie.TransferredVolumeL = 10500m;
+            doc.Siroperie.TransferredVolumeL = 10501m;
             var ko = _validator.Validate(doc);
-            Assert.Equal(2, ko.Errors.Count(e => e.RuleCode == "RG-SP-16"));
+            Assert.Contains(ko.Errors, e => e.FieldName == "SiroperieVolTransfere");
+            Assert.Contains(ko.Warnings, e => e.RuleCode == "RG-SI-25");
+
+            // L'écart de bilan de volume affiche une alerte sans bloquer la validation.
+            doc.Siroperie.FinishedSyrupBrix = 48.6m;
+            doc.Siroperie.TransferredVolumeL = 10200m;
+            doc.Siroperie.TankResidualVolumeL = 100m;
+            var mismatch = _validator.Validate(doc);
+            Assert.True(mismatch.IsValid);
+            Assert.Contains(mismatch.Warnings, e => e.RuleCode == "RG-SI-33");
         }
     }
 }
