@@ -97,12 +97,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 renameMs = sw.ElapsedMilliseconds;
 
                 sw.Restart();
-                var (colLeft, baseTop) = ComputeOrderAnchor(form);
+                var (colLeft, baseTop, rowStep) = ComputeOrderAnchor(form);
                 anchorMs = sw.ElapsedMilliseconds;
 
                 sw.Restart();
                 AddBoundEditText(form, "lblHOuv", "txtHOuv", "Heure d'ouverture", "U_GAS_H_OUV", colLeft, baseTop);
-                AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", colLeft, baseTop + 18);
+                AddBoundEditText(form, "lblHFin", "txtHFin", "Heure de fin", "U_GAS_H_FIN", colLeft, baseTop + rowStep);
                 addFieldsMs = sw.ElapsedMilliseconds;
 
                 try { _lastFormSizes[form.UniqueID] = (form.Width, form.Height); } catch { }
@@ -135,11 +135,11 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.Freeze(true);
             try
             {
-                var (colLeft, baseTop) = ComputeOrderAnchor(form);
+                var (colLeft, baseTop, rowStep) = ComputeOrderAnchor(form);
                 SetItemRect(form, "lblHOuv", colLeft, baseTop, 118, 14);
                 SetItemRect(form, "txtHOuv", colLeft + 122, baseTop, 90, 14);
-                SetItemRect(form, "lblHFin", colLeft, baseTop + 18, 118, 14);
-                SetItemRect(form, "txtHFin", colLeft + 122, baseTop + 18, 90, 14);
+                SetItemRect(form, "lblHFin", colLeft, baseTop + rowStep, 118, 14);
+                SetItemRect(form, "txtHFin", colLeft + 122, baseTop + rowStep, 90, 14);
             }
             finally
             {
@@ -148,18 +148,24 @@ namespace Gaselia.Gpao.SapAddon.Forms
             return true;
         }
 
-        private static (int ColLeft, int BaseTop) ComputeOrderAnchor(Form form)
+        private static (int ColLeft, int BaseTop, int RowStep) ComputeOrderAnchor(Form form)
         {
             int colLeft = 360;
-            int baseTop = 14;
+            int baseTop = 112;
+            int rowStep = 16;
             try
             {
-                var leftAnchor = form.Items.Item("6");
-                colLeft = leftAnchor.Left + leftAnchor.Width + 20;
-                baseTop = form.Items.Item("10").Top;
+                var leftAnchor = form.Items.Item("6");   // N° produit (bord droit de la colonne gauche, aligné avec "Mettre à jour maintenant...")
+                var statusItem = form.Items.Item("10");  // Statut (ligne 2)
+                int step = leftAnchor.Top - statusItem.Top;
+                if (step >= 14 && step <= 24) rowStep = step;
+
+                colLeft = leftAnchor.Left + leftAnchor.Width + 24;
+                // Aligné exactement à côté de « Calcul de la date d'acheminement / À la date de début » (6 lignes sous Statut)
+                baseTop = statusItem.Top + (6 * rowStep);
             }
             catch { }
-            return (colLeft, baseTop);
+            return (colLeft, baseTop, rowStep);
         }
 
         private static bool ItemExists(Form form, string itemUid)
