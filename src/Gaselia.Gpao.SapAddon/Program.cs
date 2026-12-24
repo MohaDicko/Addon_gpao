@@ -29,6 +29,12 @@ namespace Gaselia.Gpao.SapAddon
         {
             try
             {
+                if (args != null && args.Length > 0 && string.Equals(args[0], "--discover", StringComparison.OrdinalIgnoreCase))
+                {
+                    RunSchemaDiscovery();
+                    return;
+                }
+
                 TerminatePreviousInstances();
                 GpaoDiagnostics.Init();
                 var swBoot = Stopwatch.StartNew();
@@ -126,6 +132,53 @@ namespace Gaselia.Gpao.SapAddon
                 }
             }
             catch { }
+        }
+
+        private static void RunSchemaDiscovery()
+        {
+            string outPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-db-schema.txt");
+            var sb = new System.Text.StringBuilder();
+            ConnectToSapB1AndResolveStamp(Array.Empty<string>(), out _);
+            if (_sboCompany == null)
+            {
+                _sboCompany = (Company)_sboApp.Company.GetDICompany();
+            }
+
+            sb.AppendLine($"=== SAP B1 DB SCHEMA DISCOVERY ({_sboApp.Company.DatabaseName}) ===");
+            var exec = new SapHanaQueryExecutor(_sboCompany);
+
+            sb.AppendLine("\n--- 1. USER TABLES (OUTB) ---");
+            foreach (var r in exec.Query(@"SELECT ""TableName"", ""Descr"", ""ObjectType"" FROM ""OUTB"" WHERE ""TableName"" NOT LIKE 'GAS_%' ORDER BY ""TableName"""))
+            {
+                sb.AppendLine($"@{r["TableName"]} | {r["Descr"]} | Obj={r["ObjectType"]}");
+            }
+
+            sb.AppendLine("\n--- 2. USER FIELDS ON OWOR, WOR1, OIGN, IGN1, OITM, OHEM & @TABLES (CUFD) ---");
+            string cufdSql = @"
+SELECT ""TableID"", ""FieldID"", ""AliasID"", ""Descr"", ""TypeID"", ""RTable""
+FROM ""CUFD""
+WHERE ""AliasID"" NOT LIKE 'GAS_%'
+  AND (""TableID"" IN ('OWOR','WOR1','OIGN','IGN1','OITM','OHEM') OR (""TableID"" LIKE '@%' AND ""TableID"" NOT LIKE '@GAS_%'))
+ORDER BY ""TableID"", ""FieldID""";
+            foreach (var r in exec.Query(cufdSql))
+            {
+                sb.AppendLine($"{r["TableID"]}.U_{r["AliasID"]} (Fld={r["FieldID"]}, Type={r["TypeID"]}, RTable={r["RTable"]}) : {r["Descr"]}");
+            }
+
+            sb.AppendLine("\n--- 3. VALID VALUES (UFD1) ON OWOR, OIGN, OITM & @TABLES ---");
+            string ufd1Sql = @"
+SELECT U.""TableID"", C.""AliasID"", U.""FldValue"", U.""Descr""
+FROM ""UFD1"" U
+INNER JOIN ""CUFD"" C ON C.""TableID"" = U.""TableID"" AND C.""FieldID"" = U.""FieldID""
+WHERE C.""AliasID"" NOT LIKE 'GAS_%'
+  AND (U.""TableID"" IN ('OWOR','OIGN','OITM') OR (U.""TableID"" LIKE '@%' AND U.""TableID"" NOT LIKE '@GAS_%'))
+ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
+            foreach (var r in exec.Query(ufd1Sql))
+            {
+                sb.AppendLine($"{r["TableID"]}.U_{r["AliasID"]} = '{r["FldValue"]}' ({r["Descr"]})");
+            }
+
+            File.WriteAllText(outPath, sb.ToString(), System.Text.Encoding.UTF8);
         }
 
         private static string ConnectToSapB1AndResolveStamp(string[] args, out bool skipDiStartup)
