@@ -28,6 +28,10 @@ namespace Gaselia.Gpao.Core.Services
             }
 
             var unitType = doc.Line?.UnitType ?? ProductionUnitType.Conditionnement;
+            if (unitType == ProductionUnitType.Aucune)
+            {
+                return result;
+            }
             var visibility = _visibilityService.ResolveForUnit(unitType);
 
             ValidateCommonHeader(doc, visibility, result);
@@ -192,11 +196,25 @@ namespace Gaselia.Gpao.Core.Services
 
             // RG-SP-05 : Total conforme bout de ligne (pack) <= floor(Bouteilles soutirées / Nb bouteilles par pack)
             int bottlesPerPack = ProductionCalculationService.ResolveBottlesPerPack(doc);
-            if (c.FilledBottles.HasValue && bottlesPerPack > 0)
+            if (bottlesPerPack <= 0)
+            {
+                result.AddError(
+                    "RG-SP-05",
+                    "NbBouteillesParPack",
+                    "Le nombre de bouteilles par pack est introuvable sur la fiche article (Conditionnement). Impossible de vérifier le plafond du total conforme.");
+            }
+            else if (c.FilledBottles.HasValue)
             {
                 decimal maxTheoreticalPacks = Math.Floor(c.FilledBottles.Value / bottlesPerPack);
                 decimal actualPacks = c.TotalConformEndOfLinePacks > 0m ? c.TotalConformEndOfLinePacks : doc.ContentTabQuantity;
-                if (actualPacks > maxTheoreticalPacks)
+                if (actualPacks <= 0m)
+                {
+                    result.AddError(
+                        "RG-SP-06",
+                        "TotalConformeBoutDeLigne",
+                        "La quantité déclarée dans l'onglet Contenu (Total conforme bout de ligne) doit être strictement supérieure à zéro.");
+                }
+                else if (actualPacks > maxTheoreticalPacks)
                 {
                     result.AddError(
                         "RG-SP-05",
@@ -294,30 +312,34 @@ namespace Gaselia.Gpao.Core.Services
         private void ValidateBg(ProductionTrackingDocument doc, ValidationResult result)
         {
             var bg = doc.Bg;
-            if (bg.SetCadenceBtlePerHour.HasValue && doc.Line.NominalCadence > 0m &&
-                bg.SetCadenceBtlePerHour.Value > doc.Line.NominalCadence)
-            {
-                result.AddError(
-                    "RG-SP-01",
-                    "BgCadence",
-                    "La cadence opératoire ne peut pas dépasser la cadence nominale de la ligne.");
-            }
 
-            if (bg.MoldCount.HasValue && doc.Line.NominalMolds > 0 && bg.MoldCount.Value > doc.Line.NominalMolds)
-            {
-                result.AddError(
-                    "RG-SP-02",
-                    "BgMolds",
-                    $"Le nombre de moules fonctionnels ({bg.MoldCount.Value}) dépasse la capacité nominale de la ligne.");
-            }
+            // RG-SP-06 : Tous les champs de saisie de l'onglet BG doivent être remplis et > 0 (sauf Blocage Produit)
+            if (string.IsNullOrWhiteSpace(bg.ProductionCode))
+                result.AddError("RG-SP-06", "BgCodeProduction", "Le champ « Code Production » est obligatoire.");
+            if (string.IsNullOrWhiteSpace(bg.PreformType))
+                result.AddError("RG-SP-06", "BgTypePreforme", "Le champ « Type de préforme » est obligatoire.");
+            if (string.IsNullOrWhiteSpace(bg.CapType))
+                result.AddError("RG-SP-06", "BgTypeBouchon", "Le champ « Type de bouchon » est obligatoire.");
+            if (string.IsNullOrWhiteSpace(bg.BatchNumber))
+                result.AddError("RG-SP-06", "BgNumLot", "Le champ « N° de Lot » est obligatoire.");
 
-            if (bg.ValveCount.HasValue && doc.Line.NominalValves > 0 && bg.ValveCount.Value > doc.Line.NominalValves)
-            {
-                result.AddError(
-                    "RG-SP-02",
-                    "BgValves",
-                    $"Le nombre de vannes fonctionnelles ({bg.ValveCount.Value}) dépasse la capacité nominale de la ligne.");
-            }
+            RequireStrictlyPositive(bg.TotalPalettes, "BgTotalPalette", "Total Palette", result);
+            RequireStrictlyPositive(bg.LoosePacks, "BgPackVrac", "Pack vrac", result);
+            RequireStrictlyPositive(bg.LabSampleBottles, "BgEchantillonLabo", "Échantillon Labo (Btle)", result);
+            RequireStrictlyPositive(bg.ProductionScrapBottles, "BgRebutProduction", "Rebut production (Btle)", result);
+
+            RequireStrictlyPositive(bg.ConsumedPreforms, "BgPreformeConso", "Préforme consommée (u)", result);
+            RequireStrictlyPositive(bg.ConsumedCaps, "BgBouchonConso", "Bouchon consommé (u)", result);
+            RequireStrictlyPositive(bg.ConsumedLabels, "BgEtiquetteConso", "Étiquette consommée (u)", result);
+            RequireStrictlyPositive(bg.FilledBeverageLiters, "BgBoissonSoutiree", "Boisson soutirée (L)", result);
+            RequireStrictlyPositive(bg.ConsumedCo2Kg, "BgCo2Conso", "CO2 consommé (Kg)", result);
+            RequireStrictlyPositive(bg.ShrinkFilmKg, "BgFilmRetractable", "Film rétractable (Kg)", result);
+            RequireStrictlyPositive(bg.StretchFilmKg, "BgFilmEtirable", "Film étirable (Kg)", result);
+            RequireStrictlyPositive(bg.ConsumedGlueUnits, "BgColleConso", "Colle consommée (u)", result);
+
+            RequireStrictlyPositive(bg.ScrapPreformsKg, "BgDechetPreformes", "Déchet Préformes (Kg)", result);
+            RequireStrictlyPositive(bg.ScrapCapsKg, "BgDechetBouchons", "Déchet Bouchons (Kg)", result);
+            RequireStrictlyPositive(bg.ScrapEmptyBottlesKg, "BgDechetBouteillesVides", "Déchet Bouteilles vides (Kg)", result);
         }
 
         private void ValidateSiroperie(ProductionTrackingDocument doc, ValidationResult result)

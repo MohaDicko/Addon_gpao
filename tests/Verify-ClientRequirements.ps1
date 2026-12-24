@@ -58,8 +58,16 @@ Assert-True ($rfp -match 'PlaceCombo\([^;]+"U_GAS_PL_GRAMMAGE"') "Plasturgie Gra
 $plBody = [regex]::Match($rfp, 'private void BuildPlasturgieTab\([^\)]+\)\s*\{([\s\S]*?)\n        \}').Groups[1].Value
 Assert-True ($plBody -notmatch 'U_GAS_PL_QTE_FIN') "BuildPlasturgieTab must not display U_GAS_PL_QTE_FIN"
 
-# 5. EventFilters
+# 5. EventFilters & Phase 2 Business Rules Active
 Assert-True ($prog -match 'ApplyEventFilters\(\)' -and $prog -match '_sboApp\.SetFilter\(') "Program.cs must apply SAP B1 EventFilters"
+Assert-True ($prog -match 'private const bool UiOnlyV1Mode = false;') "Program.cs must have UiOnlyV1Mode = false so business rules and validations run"
+Assert-True ($prog -match 'BoEventTypes\.et_FORM_ACTIVATE') "Program.cs EventFilters must include et_FORM_ACTIVATE to detect Production Order selection"
+Assert-True ($rfp -match 'HideLegacySuiviProductionTab' -and $rfp -match '"uaf_0"') "ReceiptFromProductionFormHandler must hide SAP B1 legacy Suivi Production tab (uaf_0)"
+Assert-True ($rfp -match 'PlaceEdit\(form,\s*createMissing,\s*pane,\s*\$"lNE\{prefix\}",\s*\$"tNE\{prefix\}",\s*"Nom Chef Équipe",\s*"U_GAS_NOM_CHEF",\s*col2,\s*y,\s*readOnly:\s*true\)') "Nom Chef Equipe must be readOnly: true"
+Assert-True ($rfp -match 'Écart conditionnement \(Pack\)') "BG tab must display Écart conditionnement (Pack) in read-only"
+
+$repo = Get-Content "src\Gaselia.Gpao.Core\Sap\HanaProductionRepository.cs" -Raw
+Assert-True ($repo -match '@LIGNE_OP3' -and $repo -match '@T_CONDITIONNEMENT' -and $repo -match 'OHEM' -and $repo -match "U_Gamme") "HanaProductionRepository must bind to Gaselia tables (@LIGNE_OP3, @T_CONDITIONNEMENT, OHEM, OITM.U_Gamme)"
 
 # 6. All bound UDFs exist in SapMetadataInstaller.cs
 $oignUdfs = [regex]::Matches($rfp, '"U_(GAS_[^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique

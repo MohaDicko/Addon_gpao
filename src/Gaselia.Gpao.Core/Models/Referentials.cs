@@ -62,6 +62,18 @@ namespace Gaselia.Gpao.Core.Models
         public int DocNum { get; set; }
         public string ItemCode { get; set; } = string.Empty;
         public string LineCode { get; set; } = string.Empty;
+        public int LineDocEntry { get; set; }
+        public string LineType { get; set; } = string.Empty;
+        public string LineDescription { get; set; } = string.Empty;
+        public string LineFormat { get; set; } = string.Empty;
+        public decimal NominalCadence { get; set; }
+        public int NominalMolds { get; set; }
+        public int NominalValves { get; set; }
+        public decimal PlannedOrderQty { get; set; }
+        public decimal CompletedOrderQty { get; set; }
+        public decimal BasePreformsPerUnit { get; set; }
+        public string PreformItemName { get; set; } = string.Empty;
+        public string CapItemName { get; set; } = string.Empty;
 
         /// <summary>Quantité totale de préformes planifiée sur l'OF (WOR1).</summary>
         public decimal PlannedPreformsQty { get; set; }

@@ -22,6 +22,8 @@ namespace Gaselia.Gpao.Core.Services
             if (doc == null) throw new ArgumentNullException(nameof(doc));
 
             // RG-SP-09 : Dates et heures de quart
+            doc.Common.StartDate = doc.DocumentDate.Date;
+            doc.Common.EndDate = doc.DocumentDate.Date;
             if (doc.Common.Shift.HasValue)
             {
                 var period = CalculateShiftPeriod(doc.DocumentDate, doc.Line, doc.Common.Shift.Value);
@@ -32,11 +34,16 @@ namespace Gaselia.Gpao.Core.Services
                     doc.Common.EndDate = period.EndDate;
                     doc.Common.EndTime = period.EndTime;
                 }
+                else
+                {
+                    doc.Common.StartTime = null;
+                    doc.Common.EndTime = null;
+                }
             }
             else
             {
-                doc.Common.StartDate = doc.DocumentDate.Date;
-                doc.Common.EndDate = doc.DocumentDate.Date;
+                doc.Common.StartTime = null;
+                doc.Common.EndTime = null;
             }
 
             // RG-SP-07 : Total conforme bout de ligne (Pack) = Quantité onglet Contenu
@@ -50,6 +57,10 @@ namespace Gaselia.Gpao.Core.Services
                     doc.Common.FilledBottles.Value,
                     bottlesPerPack,
                     doc.ContentTabQuantity);
+            }
+            else
+            {
+                doc.Common.PackagingVariancePacks = 0m;
             }
 
             // Recalculs spécifiques par unité
@@ -148,19 +159,61 @@ namespace Gaselia.Gpao.Core.Services
                 ? string.Empty
                 : char.ToUpper(dayName[0], french) + dayName.Substring(1);
 
+            if (!string.IsNullOrEmpty(doc.Line?.Code))
+            {
+                doc.Bg.LineCode = doc.Line.Code;
+            }
             if (!string.IsNullOrEmpty(doc.Item?.ItemName))
             {
                 doc.Bg.ProductName = doc.Item.ItemName;
             }
+            if (!string.IsNullOrEmpty(doc.Item?.Format))
+            {
+                doc.Bg.Format = doc.Item.Format;
+            }
+            else if (!string.IsNullOrEmpty(doc.ProductionOrder?.LineFormat))
+            {
+                doc.Bg.Format = doc.ProductionOrder.LineFormat;
+            }
+
             if (doc.Item != null && doc.Item.NetContentMl > 0)
             {
                 doc.Bg.NetContentMl = doc.Item.NetContentMl;
+            }
+            else if (!string.IsNullOrEmpty(doc.Bg.Format))
+            {
+                decimal parsedMl = Sap.HanaProductionRepository.ParseFormatToMl(doc.Bg.Format);
+                if (parsedMl > 0m) doc.Bg.NetContentMl = parsedMl;
+            }
+
+            if (doc.Line != null)
+            {
+                if (doc.Line.NominalCadence > 0m) doc.Bg.SetCadenceBtlePerHour = doc.Line.NominalCadence;
+                if (doc.Line.NominalMolds > 0) doc.Bg.MoldCount = doc.Line.NominalMolds;
+                if (doc.Line.NominalValves > 0) doc.Bg.ValveCount = doc.Line.NominalValves;
+            }
+
+            if (doc.ProductionOrder != null)
+            {
+                if (string.IsNullOrWhiteSpace(doc.Bg.ProductionCode) && doc.ProductionOrder.DocNum > 0)
+                    doc.Bg.ProductionCode = doc.ProductionOrder.DocNum.ToString(CultureInfo.InvariantCulture);
+                if (string.IsNullOrWhiteSpace(doc.Bg.PreformType) && !string.IsNullOrWhiteSpace(doc.ProductionOrder.PreformItemName))
+                    doc.Bg.PreformType = doc.ProductionOrder.PreformItemName;
+                if (string.IsNullOrWhiteSpace(doc.Bg.CapType) && !string.IsNullOrWhiteSpace(doc.ProductionOrder.CapItemName))
+                    doc.Bg.CapType = doc.ProductionOrder.CapItemName;
             }
 
             int packsPerPalette = ResolvePacksPerPalette(doc);
             int palettes = doc.Bg.TotalPalettes ?? 0;
             int loosePacks = doc.Bg.LoosePacks ?? 0;
-            doc.Bg.TotalPacks = (palettes * packsPerPalette) + loosePacks;
+            if (packsPerPalette > 0)
+            {
+                doc.Bg.TotalPacks = (palettes * packsPerPalette) + loosePacks;
+            }
+            else
+            {
+                doc.Bg.TotalPacks = (int)Math.Round(doc.ContentTabQuantity);
+            }
         }
 
         /// <summary>

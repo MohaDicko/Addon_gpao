@@ -39,7 +39,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private const int ColGap = 298;
 
         private readonly Application _sboApp;
-        private readonly Company _sboCompany;
+        private readonly Func<Company> _companyProvider;
         private readonly HanaProductionRepository _repository;
         private readonly TabVisibilityService _visibilityService;
         private readonly ProductionCalculationService _calculationService;
@@ -47,7 +47,29 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private readonly bool _uiOnlyMode;
         private readonly Dictionary<string, (int Width, int Height)> _lastFormSizes = new Dictionary<string, (int Width, int Height)>();
         private readonly Dictionary<string, HashSet<int>> _builtPanes = new Dictionary<string, HashSet<int>>();
+        private readonly Dictionary<string, FormSessionState> _formSessions = new Dictionary<string, FormSessionState>();
         private static string _cachedAnchorFolderUid;
+        private static bool _mtx13ColsResolved;
+        private static string _colOrderDocNumUid;
+        private static string _colBaseEntryUid;
+        private static string _colItemCodeUid;
+        private static string _colQuantityUid;
+        private static string _taxDateItemUid;
+
+        private sealed class FormSessionState
+        {
+            public int CachedBaseEntry = -1;
+            public int CachedOrderDocNum = -1;
+            public string CachedItemCode = string.Empty;
+            public decimal LastContentQty = -1m;
+            public string LastDocDateRaw = string.Empty;
+            public string LastLeaderCode = null;
+            public string CachedLeaderName = string.Empty;
+            public ProductionOrderRef OrderRef = new ProductionOrderRef();
+            public ProductionLineRef LineRef = new ProductionLineRef { UnitType = ProductionUnitType.Aucune };
+            public ItemMasterRef ItemRef = new ItemMasterRef();
+            public ProductionUnitType? AppliedUnitVisibility;
+        }
 
         [ThreadStatic]
         private static StringBuilder _batchItemsXml;
@@ -56,7 +78,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         public ReceiptFromProductionFormHandler(
             Application sboApp,
-            Company sboCompany,
+            Func<Company> companyProvider,
             HanaProductionRepository repository,
             TabVisibilityService visibilityService,
             ProductionCalculationService calculationService,
@@ -64,7 +86,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             bool uiOnlyMode = false)
         {
             _sboApp = sboApp;
-            _sboCompany = sboCompany;
+            _companyProvider = companyProvider;
             _repository = repository;
             _visibilityService = visibilityService;
             _calculationService = calculationService;
@@ -102,6 +124,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 return;
             }
 
+            if (pVal.EventType == BoEventTypes.et_FORM_CLOSE && !pVal.BeforeAction)
+            {
+                _lastFormSizes.Remove(formUid);
+                _builtPanes.Remove(formUid);
+                _formSessions.Remove(formUid);
+                return;
+            }
+
             // Changement d'onglet personnalisé ou ajout de ligne dans les matrices
             if (pVal.EventType == BoEventTypes.et_ITEM_PRESSED && !pVal.BeforeAction)
             {
@@ -122,31 +152,53 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             if (_uiOnlyMode) return;
 
-            // Recalcul automatique sur modification Quart, Date document, Quantité Contenu, Stockage, Compteurs ou Matrices
-            if (!pVal.BeforeAction &&
-                (pVal.EventType == BoEventTypes.et_COMBO_SELECT || pVal.EventType == BoEventTypes.et_LOST_FOCUS))
+            // Détection immédiate du choix d'un Ordre de production (retour de la popup SAP B1)
+            if (pVal.EventType == BoEventTypes.et_FORM_ACTIVATE && !pVal.BeforeAction)
             {
+                var form = _sboApp.Forms.Item(formUid);
+                SyncReferentialsAndVisibility(form, forceReload: false);
+                return;
+            }
+
+            // Recalcul automatique sur modification Quart, Chef d'équipe, Date document, Quantité Contenu, Bouteilles soutirées, Stockage, Compteurs ou Matrices
+            if (!pVal.BeforeAction &&
+                (pVal.EventType == BoEventTypes.et_COMBO_SELECT ||
+                 pVal.EventType == BoEventTypes.et_LOST_FOCUS))
+            {
+                var form = _sboApp.Forms.Item(formUid);
+                if (IsTeamLeaderCodeItem(pVal.ItemUID))
+                {
+                    ResolveAndWriteTeamLeaderName(form);
+                }
+
                 if (IsRecalculationTriggerItem(pVal.ItemUID))
                 {
-                    var form = _sboApp.Forms.Item(formUid);
                     if (IsInterferenceMatrix(pVal.ItemUID))
                     {
                         RefreshInterferenceDurations(form, pVal.ItemUID);
                     }
-                    ApplyVisibilityFromProductionOrder(form);
+                    SyncReferentialsAndVisibility(form, forceReload: false);
                     if (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE)
                     {
                         RecalculateForm(form);
                     }
                 }
+                else
+                {
+                    // Vérifier en <0.5ms si un OF ou une quantité Contenus vient d'être renseigné
+                    SyncReferentialsAndVisibility(form, forceReload: false);
+                }
             }
 
-            // Validation bloquante sur clic bouton OK / Ajouter (ItemUID = "1")
+            // Validation bloquante sur clic bouton Créer / OK (ItemUID = "1")
             if (pVal.EventType == BoEventTypes.et_ITEM_PRESSED && pVal.BeforeAction && pVal.ItemUID == "1")
             {
                 var form = _sboApp.Forms.Item(formUid);
                 if (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE)
                 {
+                    SyncReferentialsAndVisibility(form, forceReload: true);
+                    ResolveAndWriteTeamLeaderName(form);
+
                     var doc = ReadDocumentFromForm(form);
                     var trs = _calculationService.RecalculateAll(doc);
                     WriteCalculatedFieldsToForm(form, doc, trs);
@@ -155,17 +207,22 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     if (!validation.IsValid)
                     {
                         bubbleEvent = false;
+                        EnsureActiveUnitTabVisibleOnError(form, doc.Line?.UnitType ?? ProductionUnitType.Aucune);
+
                         string firstMsg = validation.Errors[0].Message;
                         _sboApp.StatusBar.SetText(
                             $"[GPAO - {validation.Errors[0].RuleCode}] {firstMsg}",
                             BoMessageTime.bmt_Medium,
                             BoStatusBarMessageType.smt_Error);
 
-                        if (validation.Errors.Count > 1)
-                        {
-                            string details = string.Join("\n• ", validation.Errors.Select(e => $"[{e.RuleCode}] {e.Message}"));
-                            _sboApp.MessageBox($"Validation bloquée ({validation.Errors.Count} anomalies) :\n• {details}");
-                        }
+                        var topErrors = validation.Errors.Take(10).Select(e => $"[{e.RuleCode}] {e.Message}");
+                        string suffix = validation.Errors.Count > 10
+                            ? $"\n... et {validation.Errors.Count - 10} autre(s) champ(s) à compléter."
+                            : string.Empty;
+                        _sboApp.MessageBox(
+                            $"Validation GPAO bloquée ({validation.Errors.Count} anomalie(s)) :\n\n• " +
+                            string.Join("\n• ", topErrors) +
+                            suffix);
                     }
                 }
             }
@@ -178,7 +235,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             var form = _sboApp.Forms.Item(boInfo.FormUID);
             if (boInfo.EventType == BoEventTypes.et_FORM_DATA_LOAD)
             {
-                ApplyVisibilityFromProductionOrder(form);
+                SyncReferentialsAndVisibility(form, forceReload: true);
                 LoadMatricesForDocument(form);
             }
             else if (boInfo.EventType == BoEventTypes.et_FORM_DATA_ADD)
@@ -198,13 +255,22 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.Freeze(true);
             try
             {
-                string anchorTabUid = FindLastFolderUid(form, "1320002137");
-                AddFolderTab(form, "tabCO2", "CO₂", anchorTabUid, 44);
-                AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2", 64);
-                AddFolderTab(form, "tabBG", "BG", "tabPL", 38);
-                AddFolderTab(form, "tabSIR", "Siroperie", "tabBG", 62);
+                HideLegacySuiviProductionTab(form);
+                string anchorTabUid = FindStandardAnchorFolderUid(form, "1320002137");
+                AddFolderTab(form, "tabCO2", "CO₂", anchorTabUid, 48);
+                AddFolderTab(form, "tabPL", "Plasturgie", "tabCO2", 68);
+                AddFolderTab(form, "tabBG", "BG", "tabPL", 46);
+                AddFolderTab(form, "tabSIR", "Siroperie", "tabBG", 64);
 
                 _builtPanes[form.UniqueID] = new HashSet<int>();
+                _formSessions[form.UniqueID] = new FormSessionState();
+
+                if (!_uiOnlyMode)
+                {
+                    // Masquer tous les onglets métiers tant qu'aucun OF n'est sélectionné
+                    ApplyTabBarVisibility(form, ProductionUnitType.Aucune);
+                }
+
                 try
                 {
                     var matrix = form.Items.Item("13");
@@ -242,6 +308,19 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     BuildOrUpdatePanes(form, new[] { pane }, createMissing: true);
                     panes.Add(pane);
                     form.PaneLevel = pane;
+
+                    if (!_uiOnlyMode)
+                    {
+                        int docEntry = ParseInt(form.DataSources.DBDataSources.Item("OIGN").GetValue("DocEntry", 0));
+                        if (docEntry > 0)
+                        {
+                            LoadMatricesForDocument(form);
+                        }
+                        else
+                        {
+                            RecalculateForm(form);
+                        }
+                    }
                 }
                 finally
                 {
@@ -253,11 +332,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
             else
             {
                 form.PaneLevel = pane;
+                if (!_uiOnlyMode && (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE))
+                {
+                    RecalculateForm(form);
+                }
             }
         }
 
         private void RelayoutCustomTabs(Form form)
         {
+            HideLegacySuiviProductionTab(form);
             if (!_builtPanes.TryGetValue(form.UniqueID, out var panes) || panes.Count == 0) return;
             if (!ItemExists(form, "tabCO2")) return;
 
@@ -452,7 +536,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             y += RowStep;
 
             PlaceEdit(form, createMissing, pane, $"lCE{prefix}", $"tCE{prefix}", "Code Chef Équipe", "U_GAS_CHEF_EQ", col1, y);
-            PlaceEdit(form, createMissing, pane, $"lNE{prefix}", $"tNE{prefix}", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col2, y);
+            PlaceEdit(form, createMissing, pane, $"lNE{prefix}", $"tNE{prefix}", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col2, y, readOnly: true);
             y += RowStep;
 
             PlaceEdit(form, createMissing, pane, $"lDD{prefix}", $"tDD{prefix}", "Date Début", "U_GAS_DATE_DEB", col1, y, readOnly: true);
@@ -607,15 +691,15 @@ namespace Gaselia.Gpao.SapAddon.Forms
             y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lBgTotCf", "tBgTotCf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, p, "lBgEcrP", "tBgEcrP", "Écart Conditionnement", "U_GAS_ECART_PK", col2, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgEcrP", "tBgEcrP", "Écart conditionnement (Pack)", "U_GAS_ECART_PK", col2, y, readOnly: true);
             y += RowStep + SectionGap;
 
             // Identification du quart + Paramètres de ligne
             PlaceHeader(form, createMissing, p, "hBg1", "| Identification du quart & paramètres ligne", col1, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lBgLig", "tBgLig", "Ligne", "U_GAS_BG_LIGNE", col1, y);
-            PlaceEdit(form, createMissing, p, "lBgFmt", "tBgFmt", "Format", "U_GAS_BG_FORMAT", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgLig", "tBgLig", "Ligne", "U_GAS_BG_LIGNE", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgFmt", "tBgFmt", "Format", "U_GAS_BG_FORMAT", col2, y, readOnly: true);
             y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lBgJour", "tBgJour", "Jour", "U_GAS_BG_JOUR", col1, y, readOnly: true);
@@ -630,11 +714,11 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lBgLot", "tBgLot", "N° de Lot", "U_GAS_BG_LOT", col2, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lBgCad", "tBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, y);
-            PlaceEdit(form, createMissing, p, "lBgMoul", "tBgMoul", "Nombre de moules", "U_GAS_BG_MOULES", col2, y);
+            PlaceEdit(form, createMissing, p, "lBgCad", "tBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, y, readOnly: true);
+            PlaceEdit(form, createMissing, p, "lBgMoul", "tBgMoul", "Nombre de moules", "U_GAS_BG_MOULES", col2, y, readOnly: true);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lBgVan", "tBgVan", "Nombre de vannes", "U_GAS_BG_VANNES", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgVan", "tBgVan", "Nombre de vannes", "U_GAS_BG_VANNES", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgCont", "tBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, y, readOnly: true);
             y += RowStep + SectionGap;
 
@@ -820,24 +904,417 @@ namespace Gaselia.Gpao.SapAddon.Forms
             return y + step;
         }
 
-        private void ApplyVisibilityFromProductionOrder(Form form)
+        private FormSessionState GetOrCreateSession(Form form)
         {
-            var doc = ReadDocumentFromForm(form);
-            var cfg = _visibilityService.ResolveForUnit(doc.Line.UnitType);
+            if (!_formSessions.TryGetValue(form.UniqueID, out var state))
+            {
+                state = new FormSessionState();
+                _formSessions[form.UniqueID] = state;
+            }
+            return state;
+        }
 
-            SetItemVisible(form, "tabSP", cfg.ShowCommonTab);
-            SetItemVisible(form, "tabCO2", cfg.ShowCo2Tab);
-            SetItemVisible(form, "tabPL", cfg.ShowPlasturgieTab);
-            SetItemVisible(form, "tabBG", cfg.ShowBgTab);
-            SetItemVisible(form, "tabCOND", cfg.ShowConditionnementTab);
-            SetItemVisible(form, "tabSIR", cfg.ShowSiroperieTab);
+        private static void HideLegacySuiviProductionTab(Form form)
+        {
+            foreach (string uid in new[] { "uaf_0", "uaf_1" })
+            {
+                try
+                {
+                    var it = form.Items.Item(uid);
+                    if (it != null && it.Type == BoFormItemTypes.it_FOLDER && it.Visible)
+                    {
+                        it.Visible = false;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private void ApplyTabBarVisibility(Form form, ProductionUnitType unitType)
+        {
+            HideLegacySuiviProductionTab(form);
+            var cfg = _visibilityService.ResolveForUnit(unitType);
+
+            var tabs = new (string Uid, bool Visible, int Width, int Pane)[]
+            {
+                ("tabCO2", cfg.ShowCo2Tab, 48, PaneCo2),
+                ("tabPL", cfg.ShowPlasturgieTab, 68, PanePlasturgie),
+                ("tabBG", cfg.ShowBgTab, 46, PaneBg),
+                ("tabSIR", cfg.ShowSiroperieTab, 64, PaneSiroperie)
+            };
+
+            // Si l'utilisateur était sur un onglet personnalisé qui devient masqué, revenir sur Contenus (Pane 1)
+            foreach (var t in tabs)
+            {
+                if (!t.Visible && form.PaneLevel == t.Pane)
+                {
+                    form.PaneLevel = 1;
+                    try { ((Folder)form.Items.Item("112").Specific).Select(); } catch { }
+                    break;
+                }
+            }
+
+            int nextLeft = -1;
+            try
+            {
+                string anchorUid = FindStandardAnchorFolderUid(form, "1320002137");
+                var anchor = form.Items.Item(anchorUid);
+                nextLeft = anchor.Left + anchor.Width;
+            }
+            catch { }
+
+            foreach (var t in tabs)
+            {
+                try
+                {
+                    var it = form.Items.Item(t.Uid);
+                    it.Visible = t.Visible;
+                    if (t.Visible && nextLeft > 0)
+                    {
+                        it.Left = nextLeft;
+                        it.Width = t.Width;
+                        nextLeft += t.Width;
+                    }
+                }
+                catch { }
+            }
+
+            string qrtUid = unitType == ProductionUnitType.Co2 ? "cQrCo2"
+                : unitType == ProductionUnitType.Plasturgie ? "cQrPl"
+                : unitType == ProductionUnitType.Bg ? "cQrBg"
+                : unitType == ProductionUnitType.Siroperie ? "cQrSir"
+                : null;
+            if (!string.IsNullOrEmpty(qrtUid) && ItemExists(form, qrtUid))
+            {
+                try
+                {
+                    var cmb = (ComboBox)form.Items.Item(qrtUid).Specific;
+                    PopulateShiftCombo(cmb, unitType);
+                }
+                catch { }
+            }
+
+            GetOrCreateSession(form).AppliedUnitVisibility = unitType;
+        }
+
+        private void EnsureActiveUnitTabVisibleOnError(Form form, ProductionUnitType unitType)
+        {
+            int targetPane = 0;
+            string tabUid = null;
+            switch (unitType)
+            {
+                case ProductionUnitType.Co2: targetPane = PaneCo2; tabUid = "tabCO2"; break;
+                case ProductionUnitType.Plasturgie: targetPane = PanePlasturgie; tabUid = "tabPL"; break;
+                case ProductionUnitType.Bg: targetPane = PaneBg; tabUid = "tabBG"; break;
+                case ProductionUnitType.Siroperie: targetPane = PaneSiroperie; tabUid = "tabSIR"; break;
+            }
+
+            if (targetPane > 0 && form.PaneLevel != targetPane)
+            {
+                ActivateCustomTab(form, targetPane);
+                if (!string.IsNullOrEmpty(tabUid) && ItemExists(form, tabUid))
+                {
+                    try { ((Folder)form.Items.Item(tabUid).Specific).Select(); } catch { }
+                }
+            }
+        }
+
+        private void ResolveAndWriteTeamLeaderName(Form form)
+        {
+            if (_repository == null) return;
+            var ds = form.DataSources.DBDataSources.Item("OIGN");
+            var session = GetOrCreateSession(form);
+
+            string activeEditUid = form.PaneLevel == PaneCo2 ? "tCECo2"
+                : form.PaneLevel == PanePlasturgie ? "tCEPl"
+                : form.PaneLevel == PaneBg ? "tCEBg"
+                : form.PaneLevel == PaneSiroperie ? "tCESir"
+                : null;
+
+            string code = null;
+            if (!string.IsNullOrEmpty(activeEditUid) && ItemExists(form, activeEditUid))
+            {
+                try { code = ((EditText)form.Items.Item(activeEditUid).Specific).Value?.Trim(); }
+                catch { }
+            }
+            if (code == null)
+            {
+                code = ds.GetValue("U_GAS_CHEF_EQ", 0)?.Trim() ?? string.Empty;
+            }
+            else
+            {
+                ds.SetValue("U_GAS_CHEF_EQ", 0, code);
+            }
+
+            if (!string.Equals(session.LastLeaderCode, code, StringComparison.OrdinalIgnoreCase))
+            {
+                session.LastLeaderCode = code;
+                session.CachedLeaderName = string.IsNullOrEmpty(code)
+                    ? string.Empty
+                    : (_repository.GetTeamLeaderName(code) ?? string.Empty);
+
+                if (!string.IsNullOrEmpty(code) && string.IsNullOrEmpty(session.CachedLeaderName))
+                {
+                    try
+                    {
+                        _sboApp.StatusBar.SetText(
+                            $"[GPAO] Code Chef Équipe '{code}' introuvable dans le référentiel employés (OHEM).",
+                            BoMessageTime.bmt_Short,
+                            BoStatusBarMessageType.smt_Warning);
+                    }
+                    catch { }
+                }
+            }
+
+            ds.SetValue("U_GAS_NOM_CHEF", 0, session.CachedLeaderName);
+            TryFormUpdate(form);
+        }
+
+        private void SyncReferentialsAndVisibility(Form form, bool forceReload)
+        {
+            var session = GetOrCreateSession(form);
+            var (baseEntry, orderDocNum, itemCode, contentQty, docDateRaw) = ReadLiveContentSummary(form);
+
+            bool ofOrItemChanged = forceReload ||
+                baseEntry != session.CachedBaseEntry ||
+                orderDocNum != session.CachedOrderDocNum ||
+                !string.Equals(itemCode, session.CachedItemCode, StringComparison.OrdinalIgnoreCase);
+
+            bool qtyOrDateChanged = contentQty != session.LastContentQty ||
+                !string.Equals(docDateRaw, session.LastDocDateRaw, StringComparison.Ordinal);
+
+            if (!ofOrItemChanged && !qtyOrDateChanged)
+            {
+                return;
+            }
+
+            if (ofOrItemChanged && _repository != null)
+            {
+                var itemRef = !string.IsNullOrEmpty(itemCode)
+                    ? _repository.GetItemMaster(itemCode)
+                    : null;
+
+                int bppHint = itemRef?.BottlesPerPack ?? 0;
+                ProductionOrderRef ofRef = null;
+                if (baseEntry > 0)
+                {
+                    ofRef = _repository.GetProductionOrder(baseEntry, contentQty, bppHint);
+                }
+                else if (orderDocNum > 0)
+                {
+                    ofRef = _repository.GetProductionOrderByDocNum(orderDocNum, contentQty, bppHint);
+                }
+                ofRef = ofRef ?? new ProductionOrderRef();
+
+                if (itemRef == null && !string.IsNullOrEmpty(ofRef.ItemCode))
+                {
+                    itemRef = _repository.GetItemMaster(ofRef.ItemCode, ofRef.LineFormat);
+                    if (string.IsNullOrEmpty(itemCode)) itemCode = ofRef.ItemCode;
+                }
+                itemRef = itemRef ?? new ItemMasterRef();
+
+                if (string.IsNullOrEmpty(itemRef.Format) && !string.IsNullOrEmpty(ofRef.LineFormat))
+                {
+                    itemRef.Format = ofRef.LineFormat;
+                }
+                if (itemRef.NetContentMl <= 0m && !string.IsNullOrEmpty(itemRef.Format))
+                {
+                    itemRef.NetContentMl = HanaProductionRepository.ParseFormatToMl(itemRef.Format);
+                }
+                if (itemRef.BottlesPerPack > 0 && bppHint == 0 && (ofRef.PlannedPreformsQty > 0m || ofRef.BasePreformsPerUnit > 0m))
+                {
+                    ofRef.BomPreformsForReceiptQty = HanaProductionRepository.ComputeBomPreformCeiling(
+                        ofRef.PlannedPreformsQty,
+                        ofRef.BasePreformsPerUnit,
+                        ofRef.PlannedOrderQty,
+                        ofRef.CompletedOrderQty,
+                        contentQty,
+                        itemRef.BottlesPerPack);
+                }
+
+                ProductionLineRef lineRef;
+                if (ofRef.LineDocEntry > 0 || !string.IsNullOrEmpty(ofRef.LineCode))
+                {
+                    lineRef = _repository.GetProductionLine(ofRef.LineCode, ofRef.LineDocEntry, ofRef)
+                        ?? new ProductionLineRef { UnitType = ProductionUnitType.Aucune };
+                }
+                else
+                {
+                    string savedLine = form.DataSources.DBDataSources.Item("OIGN").GetValue("U_GAS_BG_LIGNE", 0)?.Trim();
+                    lineRef = !string.IsNullOrEmpty(savedLine)
+                        ? (_repository.GetProductionLine(savedLine) ?? new ProductionLineRef { UnitType = ProductionUnitType.Aucune })
+                        : new ProductionLineRef { UnitType = ProductionUnitType.Aucune };
+                }
+
+                session.CachedBaseEntry = baseEntry;
+                session.CachedOrderDocNum = orderDocNum;
+                session.CachedItemCode = itemCode ?? string.Empty;
+                session.OrderRef = ofRef;
+                session.LineRef = lineRef;
+                session.ItemRef = itemRef;
+            }
+            else if (qtyOrDateChanged)
+            {
+                int bpp = session.ItemRef?.BottlesPerPack > 0 ? session.ItemRef.BottlesPerPack : (session.LineRef?.BottlesPerPack ?? 0);
+                session.OrderRef.BomPreformsForReceiptQty = HanaProductionRepository.ComputeBomPreformCeiling(
+                    session.OrderRef.PlannedPreformsQty,
+                    session.OrderRef.BasePreformsPerUnit,
+                    session.OrderRef.PlannedOrderQty,
+                    session.OrderRef.CompletedOrderQty,
+                    contentQty,
+                    bpp);
+            }
+
+            session.LastContentQty = contentQty;
+            session.LastDocDateRaw = docDateRaw ?? string.Empty;
+
+            var targetUnit = session.LineRef?.UnitType ?? ProductionUnitType.Aucune;
+            if (forceReload || session.AppliedUnitVisibility != targetUnit)
+            {
+                ApplyTabBarVisibility(form, targetUnit);
+            }
+
+            if (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE)
+            {
+                RecalculateForm(form);
+            }
+        }
+
+        private static (int BaseEntry, int OrderDocNum, string ItemCode, decimal ContentQty, string DocDateRaw) ReadLiveContentSummary(Form form)
+        {
+            var ds = form.DataSources.DBDataSources.Item("OIGN");
+            var ign1 = form.DataSources.DBDataSources.Item("IGN1");
+
+            ResolveSystemFormBindingsOnce(form);
+
+            string docDateRaw = null;
+            if (!string.IsNullOrEmpty(_taxDateItemUid))
+            {
+                try { docDateRaw = ((EditText)form.Items.Item(_taxDateItemUid).Specific).Value?.Trim(); }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(docDateRaw)) docDateRaw = ds.GetValue("TaxDate", 0)?.Trim();
+            if (string.IsNullOrEmpty(docDateRaw) && ItemExists(form, "9"))
+            {
+                try { docDateRaw = ((EditText)form.Items.Item("9").Specific).Value?.Trim(); }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(docDateRaw)) docDateRaw = ds.GetValue("DocDate", 0)?.Trim() ?? string.Empty;
+
+            int baseEntry = ParseInt(ign1.GetValue("BaseEntry", 0));
+            int orderDocNum = ParseInt(ign1.GetValue("BaseRef", 0));
+            string itemCode = ign1.GetValue("ItemCode", 0)?.Trim() ?? string.Empty;
+            decimal contentQty = ParseDecimal(ign1.GetValue("Quantity", 0));
 
             try
             {
-                var cmbQuart = (ComboBox)form.Items.Item("cQuart").Specific;
-                PopulateShiftCombo(cmbQuart, doc.Line.UnitType);
+                var mtx = (Matrix)form.Items.Item("13").Specific;
+                int rowCount = mtx.RowCount;
+                if (rowCount >= 1)
+                {
+                    if (!string.IsNullOrEmpty(_colOrderDocNumUid))
+                    {
+                        int liveDocNum = ParseInt(ReadMatrixCellString(mtx, _colOrderDocNumUid, 1));
+                        if (liveDocNum > 0) orderDocNum = liveDocNum;
+                    }
+                    if (!string.IsNullOrEmpty(_colBaseEntryUid))
+                    {
+                        int liveBase = ParseInt(ReadMatrixCellString(mtx, _colBaseEntryUid, 1));
+                        if (liveBase > 0) baseEntry = liveBase;
+                    }
+                    if (!string.IsNullOrEmpty(_colItemCodeUid))
+                    {
+                        string liveItem = ReadMatrixCellString(mtx, _colItemCodeUid, 1);
+                        if (!string.IsNullOrEmpty(liveItem)) itemCode = liveItem;
+                    }
+                    if (!string.IsNullOrEmpty(_colQuantityUid))
+                    {
+                        decimal sumQty = 0m;
+                        bool anyQty = false;
+                        for (int r = 1; r <= rowCount; r++)
+                        {
+                            string rOrder = !string.IsNullOrEmpty(_colOrderDocNumUid) ? ReadMatrixCellString(mtx, _colOrderDocNumUid, r) : string.Empty;
+                            string rItem = !string.IsNullOrEmpty(_colItemCodeUid) ? ReadMatrixCellString(mtx, _colItemCodeUid, r) : string.Empty;
+                            if (string.IsNullOrEmpty(rOrder) && string.IsNullOrEmpty(rItem)) continue;
+
+                            string qStr = ReadMatrixCellString(mtx, _colQuantityUid, r);
+                            if (!string.IsNullOrEmpty(qStr))
+                            {
+                                sumQty += ParseDecimal(qStr);
+                                anyQty = true;
+                            }
+                        }
+                        if (anyQty) contentQty = sumQty;
+                    }
+                }
             }
             catch { }
+
+            return (baseEntry, orderDocNum, itemCode, contentQty, docDateRaw);
+        }
+
+        private static string ReadMatrixCellString(Matrix mtx, string colUid, int row)
+        {
+            try { return ((EditText)mtx.Columns.Item(colUid).Cells.Item(row).Specific).Value?.Trim() ?? string.Empty; }
+            catch { return string.Empty; }
+        }
+
+        private static void ResolveSystemFormBindingsOnce(Form form)
+        {
+            if (_mtx13ColsResolved) return;
+
+            try
+            {
+                var mtx = (Matrix)form.Items.Item("13").Specific;
+                int colCount = mtx.Columns.Count;
+                for (int i = 0; i < colCount; i++)
+                {
+                    try
+                    {
+                        var col = mtx.Columns.Item(i);
+                        string uid = col.UniqueID;
+                        if (uid == "61") _colOrderDocNumUid = "61";
+
+                        string table = col.DataBind?.TableName ?? string.Empty;
+                        string alias = col.DataBind?.Alias ?? string.Empty;
+                        if (!string.Equals(table, "IGN1", StringComparison.OrdinalIgnoreCase)) continue;
+
+                        if (string.Equals(alias, "BaseEntry", StringComparison.OrdinalIgnoreCase))
+                            _colBaseEntryUid = uid;
+                        else if (string.Equals(alias, "BaseRef", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(_colOrderDocNumUid))
+                            _colOrderDocNumUid = uid;
+                        else if (string.Equals(alias, "ItemCode", StringComparison.OrdinalIgnoreCase))
+                            _colItemCodeUid = uid;
+                        else if (string.Equals(alias, "Quantity", StringComparison.OrdinalIgnoreCase))
+                            _colQuantityUid = uid;
+                    }
+                    catch { }
+                }
+                _mtx13ColsResolved = true;
+            }
+            catch { }
+
+            if (string.IsNullOrEmpty(_taxDateItemUid))
+            {
+                foreach (string candidate in new[] { "38", "46", "10" })
+                {
+                    try
+                    {
+                        var it = form.Items.Item(candidate);
+                        if (it.Type == BoFormItemTypes.it_EDIT)
+                        {
+                            var ed = (EditText)it.Specific;
+                            if (string.Equals(ed.DataBind?.TableName, "OIGN", StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals(ed.DataBind?.Alias, "TaxDate", StringComparison.OrdinalIgnoreCase))
+                            {
+                                _taxDateItemUid = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
         }
 
         private void PopulateShiftCombo(ComboBox combo, ProductionUnitType unitType)
@@ -874,24 +1351,20 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private ProductionTrackingDocument ReadDocumentFromForm(Form form)
         {
             var ds = form.DataSources.DBDataSources.Item("OIGN");
-            var ign1 = form.DataSources.DBDataSources.Item("IGN1");
+            var session = GetOrCreateSession(form);
+            var (_, _, _, contentQty, docDateRaw) = ReadLiveContentSummary(form);
 
-            DateTime docDate = ParseSapDate(ds.GetValue("DocDate", 0));
-            decimal contentQty = ParseDecimal(ign1.GetValue("Quantity", 0));
-            int baseOfEntry = ParseInt(ign1.GetValue("BaseEntry", 0));
-            string itemCode = ign1.GetValue("ItemCode", 0)?.Trim() ?? string.Empty;
+            DateTime docDate = ParseSapDate(docDateRaw);
+            var ofRef = session.OrderRef ?? new ProductionOrderRef();
+            var lineRef = session.LineRef ?? new ProductionLineRef { UnitType = ProductionUnitType.Aucune };
+            var itemRef = session.ItemRef ?? new ItemMasterRef();
 
-            var ofRef = baseOfEntry > 0
-                ? _repository.GetProductionOrder(baseOfEntry, contentQty) ?? new ProductionOrderRef()
-                : new ProductionOrderRef();
-
-            var lineRef = !string.IsNullOrEmpty(ofRef.LineCode)
-                ? _repository.GetProductionLine(ofRef.LineCode) ?? new ProductionLineRef()
-                : new ProductionLineRef();
-
-            var itemRef = !string.IsNullOrEmpty(itemCode)
-                ? _repository.GetItemMaster(itemCode) ?? new ItemMasterRef()
-                : new ItemMasterRef();
+            string chefCode = ds.GetValue("U_GAS_CHEF_EQ", 0)?.Trim() ?? string.Empty;
+            string chefName = ds.GetValue("U_GAS_NOM_CHEF", 0)?.Trim() ?? string.Empty;
+            if (!string.IsNullOrEmpty(chefCode) && string.IsNullOrEmpty(chefName) && _repository != null)
+            {
+                chefName = _repository.GetTeamLeaderName(chefCode) ?? string.Empty;
+            }
 
             return new ProductionTrackingDocument
             {
@@ -904,8 +1377,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 Common = new CommonTrackingData
                 {
                     Team = ds.GetValue("U_GAS_EQUIPE", 0)?.Trim(),
-                    TeamLeaderCode = ds.GetValue("U_GAS_CHEF_EQ", 0)?.Trim(),
-                    TeamLeaderName = ds.GetValue("U_GAS_NOM_CHEF", 0)?.Trim(),
+                    TeamLeaderCode = chefCode,
+                    TeamLeaderName = chefName,
                     Shift = ParseShift(ds.GetValue("U_GAS_QUART", 0)),
                     OperatingCadence = ParseNullableDecimal(ds.GetValue("U_GAS_CADENCE_OP", 0)),
                     FunctionalMolds = ParseNullableInt(ds.GetValue("U_GAS_NB_MOULES", 0)),
@@ -945,17 +1418,17 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 },
                 Bg = new BgTrackingData
                 {
-                    LineCode = !string.IsNullOrEmpty(ds.GetValue("U_GAS_BG_LIGNE", 0)?.Trim()) ? ds.GetValue("U_GAS_BG_LIGNE", 0).Trim() : lineRef.Code,
+                    LineCode = !string.IsNullOrEmpty(lineRef.Code) ? lineRef.Code : (ds.GetValue("U_GAS_BG_LIGNE", 0)?.Trim() ?? string.Empty),
                     DayName = ds.GetValue("U_GAS_BG_JOUR", 0)?.Trim(),
                     ProductionCode = ds.GetValue("U_GAS_BG_CODE_PRD", 0)?.Trim(),
-                    ProductName = !string.IsNullOrEmpty(ds.GetValue("U_GAS_BG_PRODUIT", 0)?.Trim()) ? ds.GetValue("U_GAS_BG_PRODUIT", 0).Trim() : itemRef.ItemName,
-                    Format = !string.IsNullOrEmpty(ds.GetValue("U_GAS_BG_FORMAT", 0)?.Trim()) ? ds.GetValue("U_GAS_BG_FORMAT", 0).Trim() : itemRef.Format,
+                    ProductName = !string.IsNullOrEmpty(itemRef.ItemName) ? itemRef.ItemName : (ds.GetValue("U_GAS_BG_PRODUIT", 0)?.Trim() ?? string.Empty),
+                    Format = !string.IsNullOrEmpty(itemRef.Format) ? itemRef.Format : (ds.GetValue("U_GAS_BG_FORMAT", 0)?.Trim() ?? string.Empty),
                     PreformType = ds.GetValue("U_GAS_BG_PREF_TYP", 0)?.Trim(),
                     CapType = ds.GetValue("U_GAS_BG_BOUC_TYP", 0)?.Trim(),
                     BatchNumber = ds.GetValue("U_GAS_BG_LOT", 0)?.Trim(),
-                    SetCadenceBtlePerHour = ParseNullableDecimal(ds.GetValue("U_GAS_BG_CADENCE", 0)),
-                    ValveCount = ParseNullableInt(ds.GetValue("U_GAS_BG_VANNES", 0)),
-                    MoldCount = ParseNullableInt(ds.GetValue("U_GAS_BG_MOULES", 0)),
+                    SetCadenceBtlePerHour = lineRef.NominalCadence > 0m ? lineRef.NominalCadence : ParseNullableDecimal(ds.GetValue("U_GAS_BG_CADENCE", 0)),
+                    ValveCount = lineRef.NominalValves > 0 ? lineRef.NominalValves : ParseNullableInt(ds.GetValue("U_GAS_BG_VANNES", 0)),
+                    MoldCount = lineRef.NominalMolds > 0 ? lineRef.NominalMolds : ParseNullableInt(ds.GetValue("U_GAS_BG_MOULES", 0)),
                     NetContentMl = itemRef.NetContentMl,
                     TotalPalettes = ParseNullableInt(ds.GetValue("U_GAS_BG_PALETTES", 0)),
                     LoosePacks = ParseNullableInt(ds.GetValue("U_GAS_BG_VRAC", 0)),
@@ -977,7 +1450,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 {
                     TankNumber = ds.GetValue("U_GAS_SI_CUVE", 0)?.Trim(),
                     SyrupBatchNumber = ds.GetValue("U_GAS_SI_LOT", 0)?.Trim(),
-                    ProductName = !string.IsNullOrEmpty(ds.GetValue("U_GAS_SI_PRODUIT", 0)?.Trim()) ? ds.GetValue("U_GAS_SI_PRODUIT", 0).Trim() : itemRef.ItemName,
+                    ProductName = !string.IsNullOrEmpty(itemRef.ItemName) ? itemRef.ItemName : (ds.GetValue("U_GAS_SI_PRODUIT", 0)?.Trim() ?? string.Empty),
                     SyrupType = ParseSyrupType(ds.GetValue("U_GAS_SI_TYPE", 0)),
                     ManufacturingTeam = ds.GetValue("U_GAS_SI_EQUIPE", 0)?.Trim(),
                     TechnicianName = ds.GetValue("U_GAS_SI_TECH", 0)?.Trim(),
@@ -999,9 +1472,9 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     TransferredVolumeL = ParseNullableDecimal(ds.GetValue("U_GAS_SI_VOL_TR", 0)),
                     TankResidualVolumeL = ParseNullableDecimal(ds.GetValue("U_GAS_SI_VOL_RES", 0)),
                     LossesAndPurgesL = ParseNullableDecimal(ds.GetValue("U_GAS_SI_PERTES", 0)),
-                    MaterialLines = ReadSiroperieMpFromMatrix(form)
+                    MaterialLines = lineRef.UnitType == ProductionUnitType.Siroperie ? ReadSiroperieMpFromMatrix(form) : new List<SiroperieMaterialLine>()
                 },
-                Interferences = ReadInterferencesFromMatrix(form)
+                Interferences = ReadInterferencesFromMatrix(form, lineRef.UnitType)
             };
         }
 
@@ -1009,14 +1482,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
         {
             var ds = form.DataSources.DBDataSources.Item("OIGN");
 
+            if (!string.IsNullOrEmpty(doc.Common.TeamLeaderName))
+                ds.SetValue("U_GAS_NOM_CHEF", 0, doc.Common.TeamLeaderName);
+
             if (doc.Common.StartDate.HasValue)
                 ds.SetValue("U_GAS_DATE_DEB", 0, doc.Common.StartDate.Value.ToString("yyyyMMdd"));
-            if (doc.Common.StartTime.HasValue)
-                ds.SetValue("U_GAS_HEURE_DEB", 0, doc.Common.StartTime.Value.ToString(@"hh\:mm"));
+            ds.SetValue("U_GAS_HEURE_DEB", 0, doc.Common.StartTime.HasValue ? doc.Common.StartTime.Value.ToString(@"hh\:mm") : string.Empty);
+
             if (doc.Common.EndDate.HasValue)
                 ds.SetValue("U_GAS_DATE_FIN", 0, doc.Common.EndDate.Value.ToString("yyyyMMdd"));
-            if (doc.Common.EndTime.HasValue)
-                ds.SetValue("U_GAS_HEURE_FIN", 0, doc.Common.EndTime.Value.ToString(@"hh\:mm"));
+            ds.SetValue("U_GAS_HEURE_FIN", 0, doc.Common.EndTime.HasValue ? doc.Common.EndTime.Value.ToString(@"hh\:mm") : string.Empty);
 
             ds.SetValue("U_GAS_TOT_CONF_PK", 0, doc.Common.TotalConformEndOfLinePacks.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_ECART_PK", 0, doc.Common.PackagingVariancePacks.ToString(CultureInfo.InvariantCulture));
@@ -1032,10 +1507,22 @@ namespace Gaselia.Gpao.SapAddon.Forms
             ds.SetValue("U_GAS_PL_QTE_FIN", 0, doc.Plasturgie.EndOfProductionQty.ToString(CultureInfo.InvariantCulture));
 
             // BG
-            if (!string.IsNullOrEmpty(doc.Bg.DayName))
-                ds.SetValue("U_GAS_BG_JOUR", 0, doc.Bg.DayName);
-            if (!string.IsNullOrEmpty(doc.Bg.ProductName))
-                ds.SetValue("U_GAS_BG_PRODUIT", 0, doc.Bg.ProductName);
+            ds.SetValue("U_GAS_BG_LIGNE", 0, doc.Bg.LineCode ?? string.Empty);
+            ds.SetValue("U_GAS_BG_FORMAT", 0, doc.Bg.Format ?? string.Empty);
+            ds.SetValue("U_GAS_BG_JOUR", 0, doc.Bg.DayName ?? string.Empty);
+            ds.SetValue("U_GAS_BG_PRODUIT", 0, doc.Bg.ProductName ?? string.Empty);
+            if (!string.IsNullOrEmpty(doc.Bg.ProductionCode) && string.IsNullOrWhiteSpace(ds.GetValue("U_GAS_BG_CODE_PRD", 0)))
+                ds.SetValue("U_GAS_BG_CODE_PRD", 0, doc.Bg.ProductionCode);
+            if (!string.IsNullOrEmpty(doc.Bg.PreformType) && string.IsNullOrWhiteSpace(ds.GetValue("U_GAS_BG_PREF_TYP", 0)))
+                ds.SetValue("U_GAS_BG_PREF_TYP", 0, doc.Bg.PreformType);
+            if (!string.IsNullOrEmpty(doc.Bg.CapType) && string.IsNullOrWhiteSpace(ds.GetValue("U_GAS_BG_BOUC_TYP", 0)))
+                ds.SetValue("U_GAS_BG_BOUC_TYP", 0, doc.Bg.CapType);
+            if (doc.Bg.SetCadenceBtlePerHour.HasValue)
+                ds.SetValue("U_GAS_BG_CADENCE", 0, doc.Bg.SetCadenceBtlePerHour.Value.ToString(CultureInfo.InvariantCulture));
+            if (doc.Bg.MoldCount.HasValue)
+                ds.SetValue("U_GAS_BG_MOULES", 0, doc.Bg.MoldCount.Value.ToString(CultureInfo.InvariantCulture));
+            if (doc.Bg.ValveCount.HasValue)
+                ds.SetValue("U_GAS_BG_VANNES", 0, doc.Bg.ValveCount.Value.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_BG_CONT_ML", 0, doc.Bg.NetContentMl.ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_BG_TOT_PK", 0, doc.Bg.TotalPacks.ToString(CultureInfo.InvariantCulture));
 
@@ -1065,20 +1552,32 @@ namespace Gaselia.Gpao.SapAddon.Forms
             ds.SetValue("U_GAS_TRS", 0, (trs.Trs * 100m).ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_TRG", 0, (trs.Trg * 100m).ToString(CultureInfo.InvariantCulture));
             ds.SetValue("U_GAS_DEBIT_BON", 0, trs.GoodOutputRatePerHour.ToString(CultureInfo.InvariantCulture));
+
+            TryFormUpdate(form);
         }
 
+        private static void TryFormUpdate(Form form)
+        {
+            try { form.Update(); } catch { }
+        }
+
+        private static bool IsTeamLeaderCodeItem(string itemUid) =>
+            itemUid == "tCECo2" || itemUid == "tCEPl" || itemUid == "tCEBg" || itemUid == "tCESir";
+
         private static bool IsInterferenceMatrix(string itemUid) =>
-            itemUid == "mtxInterf" || itemUid == "mIntCo2" || itemUid == "mIntPl" || itemUid == "mIntBg" || itemUid == "mIntSir";
+            itemUid == "mIntCo2" || itemUid == "mIntPl" || itemUid == "mIntBg" || itemUid == "mIntSir";
 
         private static bool IsRecalculationTriggerItem(string itemUid) =>
-            itemUid == "13" || itemUid == "9" || itemUid == "10" ||
-            itemUid == "cQuart" || itemUid == "cC2Qrt" || itemUid == "tBtleSout" || IsInterferenceMatrix(itemUid) ||
+            itemUid == "13" || itemUid == "9" || itemUid == "10" || itemUid == "38" || itemUid == "46" ||
+            itemUid == "cQrCo2" || itemUid == "cQrPl" || itemUid == "cQrBg" || itemUid == "cQrSir" ||
+            IsTeamLeaderCodeItem(itemUid) || IsInterferenceMatrix(itemUid) ||
+            itemUid == "tBgBtlS" || itemUid == "tBgCadO" ||
+            itemUid == "tBgPal" || itemUid == "tBgVrac" || itemUid == "tBgLabo" || itemUid == "tBgReb" ||
             itemUid == "cPlStck" || itemUid == "tPlDeb" || itemUid == "tPlFin" || itemUid == "tPlQteU" ||
             itemUid == "tCo2Deb" || itemUid == "tCo2Fin" ||
-            itemUid == "tBgPal" || itemUid == "tBgVrac" || itemUid == "tBgLabo" || itemUid == "tBgReb" ||
             itemUid == "tSiVolS" || itemUid == "tSiEauD" || itemUid == "tSiPert";
 
-        private static string FindLastFolderUid(Form form, string preferredUid)
+        private static string FindStandardAnchorFolderUid(Form form, string preferredUid)
         {
             if (!string.IsNullOrEmpty(_cachedAnchorFolderUid))
             {
@@ -1091,7 +1590,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 catch { }
             }
 
-            foreach (string candidate in new[] { "uaf_0", preferredUid, "1320002138", "255000008", "112", "57" })
+            foreach (string candidate in new[] { preferredUid, "1320002138", "255000008", "112", "57" })
             {
                 try
                 {
@@ -1110,7 +1609,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
             for (int i = 0; i < form.Items.Count; i++)
             {
                 var it = form.Items.Item(i);
-                if (it.Type == BoFormItemTypes.it_FOLDER && it.Visible && (it.Left + it.Width) > maxRight)
+                if (it.Type == BoFormItemTypes.it_FOLDER &&
+                    it.Visible &&
+                    !it.UniqueID.StartsWith("uaf_", StringComparison.OrdinalIgnoreCase) &&
+                    (it.Left + it.Width) > maxRight)
                 {
                     maxRight = it.Left + it.Width;
                     bestUid = it.UniqueID;
@@ -1525,18 +2027,29 @@ namespace Gaselia.Gpao.SapAddon.Forms
             catch { }
         }
 
-        private static List<InterferenceRow> ReadInterferencesFromMatrix(Form form)
+        private static List<InterferenceRow> ReadInterferencesFromMatrix(Form form, ProductionUnitType unitType)
         {
-            string activeMtx = "mtxInterf";
-            switch (form.PaneLevel)
+            string activeMtx = null;
+            switch (unitType)
             {
-                case PaneCo2: activeMtx = "mIntCo2"; break;
-                case PanePlasturgie: activeMtx = "mIntPl"; break;
-                case PaneBg: activeMtx = "mIntBg"; break;
-                case PaneSiroperie: activeMtx = "mIntSir"; break;
+                case ProductionUnitType.Co2: activeMtx = "mIntCo2"; break;
+                case ProductionUnitType.Plasturgie: activeMtx = "mIntPl"; break;
+                case ProductionUnitType.Bg: activeMtx = "mIntBg"; break;
+                case ProductionUnitType.Siroperie: activeMtx = "mIntSir"; break;
+            }
+            if (string.IsNullOrEmpty(activeMtx))
+            {
+                switch (form.PaneLevel)
+                {
+                    case PaneCo2: activeMtx = "mIntCo2"; break;
+                    case PanePlasturgie: activeMtx = "mIntPl"; break;
+                    case PaneBg: activeMtx = "mIntBg"; break;
+                    case PaneSiroperie: activeMtx = "mIntSir"; break;
+                }
             }
 
             var list = new List<InterferenceRow>();
+            if (string.IsNullOrEmpty(activeMtx) || !ItemExists(form, activeMtx)) return list;
             try
             {
                 var mtx = (Matrix)form.Items.Item(activeMtx).Specific;
@@ -1577,6 +2090,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private static List<SiroperieMaterialLine> ReadSiroperieMpFromMatrix(Form form)
         {
             var list = new List<SiroperieMaterialLine>();
+            if (!ItemExists(form, "mtxSiMp")) return list;
             try
             {
                 var mtx = (Matrix)form.Items.Item("mtxSiMp").Specific;
@@ -1614,14 +2128,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private void LoadMatricesForDocument(Form form)
         {
+            if (_repository == null) return;
             try
             {
                 var ds = form.DataSources.DBDataSources.Item("OIGN");
                 int docEntry = ParseInt(ds.GetValue("DocEntry", 0));
 
                 var interferences = docEntry > 0 ? _repository.GetInterferencesByOign(docEntry) : new List<InterferenceRow>();
-                foreach (string mtxUid in new[] { "mtxInterf", "mIntCo2", "mIntPl", "mIntBg", "mIntSir" })
+                foreach (string mtxUid in new[] { "mIntCo2", "mIntPl", "mIntBg", "mIntSir" })
                 {
+                    if (!ItemExists(form, mtxUid)) continue;
                     var mtxInt = (Matrix)form.Items.Item(mtxUid).Specific;
                     mtxInt.Clear();
                     foreach (var row in interferences)
@@ -1638,6 +2154,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     }
                 }
 
+                if (!ItemExists(form, "mtxSiMp")) return;
                 var mtxMp = (Matrix)form.Items.Item("mtxSiMp").Specific;
                 mtxMp.Clear();
                 List<SiroperieMaterialLine> mpRows = docEntry > 0
@@ -1672,10 +2189,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private void PersistMatricesToUdt(Form form, int docEntry)
         {
-            var interferences = ReadInterferencesFromMatrix(form);
+            var company = _companyProvider?.Invoke();
+            if (company == null) return;
+
+            var unitType = GetOrCreateSession(form).LineRef?.UnitType ?? ProductionUnitType.Aucune;
+            var interferences = ReadInterferencesFromMatrix(form, unitType);
             if (interferences.Count > 0)
             {
-                var utInt = _sboCompany.UserTables.Item("GAS_SP_INTERF");
+                var utInt = company.UserTables.Item("GAS_SP_INTERF");
                 try
                 {
                     foreach (var row in interferences)
@@ -1701,7 +2222,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             var mpLines = ReadSiroperieMpFromMatrix(form);
             if (mpLines.Count > 0)
             {
-                var utMp = _sboCompany.UserTables.Item("GAS_SP_SIROP_MP");
+                var utMp = company.UserTables.Item("GAS_SP_SIROP_MP");
                 try
                 {
                     int lineNum = 1;
@@ -1790,17 +2311,55 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 ? dt
                 : DateTime.Today;
 
-        private static decimal ParseDecimal(string raw) =>
-            decimal.TryParse(raw?.Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+        private static string NormalizeSapNumber(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string s = raw.Trim()
+                .Replace(" ", string.Empty)
+                .Replace("\u00A0", string.Empty)
+                .Replace("\u202F", string.Empty);
 
-        private static decimal? ParseNullableDecimal(string raw) =>
-            decimal.TryParse(raw?.Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? (decimal?)v : null;
+            int lastComma = s.LastIndexOf(',');
+            int lastDot = s.LastIndexOf('.');
+            if (lastComma >= 0 && lastDot >= 0)
+            {
+                if (lastComma > lastDot)
+                    s = s.Replace(".", string.Empty).Replace(',', '.');
+                else
+                    s = s.Replace(",", string.Empty);
+            }
+            else if (lastComma >= 0)
+            {
+                s = s.Replace(',', '.');
+            }
+            return s;
+        }
+
+        private static decimal ParseDecimal(string raw)
+        {
+            string norm = NormalizeSapNumber(raw);
+            return decimal.TryParse(norm, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v)
+                ? v
+                : 0m;
+        }
+
+        private static decimal? ParseNullableDecimal(string raw)
+        {
+            string norm = NormalizeSapNumber(raw);
+            if (string.IsNullOrEmpty(norm)) return null;
+            return decimal.TryParse(norm, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v)
+                ? (decimal?)v
+                : null;
+        }
 
         private static int ParseInt(string raw) =>
-            int.TryParse(raw?.Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0;
+            (int)Math.Truncate(ParseDecimal(raw));
 
-        private static int? ParseNullableInt(string raw) =>
-            int.TryParse(raw?.Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? (int?)v : null;
+        private static int? ParseNullableInt(string raw)
+        {
+            var d = ParseNullableDecimal(raw);
+            return d.HasValue ? (int?)Math.Truncate(d.Value) : null;
+        }
 
         private static ShiftType? ParseShift(string raw)
         {

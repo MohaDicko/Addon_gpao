@@ -9,7 +9,8 @@ namespace Gaselia.Gpao.Core.Models
         Co2 = 1,
         Plasturgie = 2,
         Bg = 3,
-        Siroperie = 4
+        Siroperie = 4,
+        Aucune = 5
     }
 
     /// <summary>

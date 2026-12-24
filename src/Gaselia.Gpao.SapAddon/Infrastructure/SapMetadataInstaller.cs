@@ -90,6 +90,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             // 7. Champs sur OIGN (Entrée en stock des produits fabriqués — Socle commun + Unités + TRS/TRG)
             _onProgress?.Invoke("GPAO : vérification/création des champs OIGN...");
             CreateOignFields();
+            SeedDefaultShiftSchedules();
         }
 
         private void CreateOignFields()
@@ -349,6 +350,70 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             {
                 Marshal.ReleaseComObject(rs);
             }
+        }
+
+        private void SeedDefaultShiftSchedules()
+        {
+            var rs = (Recordset)_company.GetBusinessObject(BoObjectTypes.BoRecordset);
+            var linesToSeed = new List<(string Code, string Type)>();
+            try
+            {
+                rs.DoQuery(@"SELECT COUNT(*) FROM ""@GAS_LIGNE_OP""");
+                if (Convert.ToInt32(rs.Fields.Item(0).Value) > 0) return;
+
+                rs.DoQuery(@"SELECT DISTINCT IFNULL(""U_CodeLigne"", '') AS ""Code"", MAX(IFNULL(""U_Type"", '')) AS ""Type"" FROM ""@LIGNE_OP3"" WHERE IFNULL(""U_CodeLigne"", '') <> '' GROUP BY ""U_CodeLigne""");
+                while (!rs.EoF)
+                {
+                    string code = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
+                    string type = Convert.ToString(rs.Fields.Item(1).Value)?.Trim();
+                    if (!string.IsNullOrEmpty(code)) linesToSeed.Add((code, type));
+                    rs.MoveNext();
+                }
+            }
+            catch
+            {
+                return;
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(rs);
+            }
+
+            if (linesToSeed.Count == 0) linesToSeed.Add(("*", "BG"));
+
+            var ut = _company.UserTables.Item("GAS_LIGNE_OP");
+            try
+            {
+                foreach (var (code, type) in linesToSeed)
+                {
+                    bool isCo2 = string.Equals(type, "CO2", StringComparison.OrdinalIgnoreCase);
+                    if (isCo2)
+                    {
+                        AddShiftScheduleRow(ut, code, 1, "07:00", "19:00");
+                        AddShiftScheduleRow(ut, code, 3, "19:00", "07:00");
+                    }
+                    else
+                    {
+                        AddShiftScheduleRow(ut, code, 1, "07:00", "15:00");
+                        AddShiftScheduleRow(ut, code, 2, "15:00", "22:00");
+                        AddShiftScheduleRow(ut, code, 3, "22:00", "07:00");
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                Marshal.ReleaseComObject(ut);
+            }
+        }
+
+        private static void AddShiftScheduleRow(UserTable ut, string lineCode, int shift, string start, string end)
+        {
+            ut.UserFields.Fields.Item("U_LIGNE").Value = lineCode;
+            ut.UserFields.Fields.Item("U_QUART").Value = shift;
+            ut.UserFields.Fields.Item("U_HEURE_DEB").Value = start;
+            ut.UserFields.Fields.Item("U_HEURE_FIN").Value = end;
+            ut.Add();
         }
 
         private static string Truncate(string value, int maxLength)

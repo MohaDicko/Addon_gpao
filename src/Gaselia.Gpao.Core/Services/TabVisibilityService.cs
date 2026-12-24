@@ -11,15 +11,31 @@ namespace Gaselia.Gpao.Core.Services
     {
         public TabVisibilityConfig ResolveForUnit(ProductionUnitType unitType)
         {
+            if (unitType == ProductionUnitType.Aucune)
+            {
+                return new TabVisibilityConfig
+                {
+                    UnitType = ProductionUnitType.Aucune,
+                    ShowCommonTab = false,
+                    ShowCo2Tab = false,
+                    ShowPlasturgieTab = false,
+                    ShowBgTab = false,
+                    ShowSiroperieTab = false,
+                    ShowConditionnementTab = false,
+                    EnableBottlingFlowControls = false,
+                    AllowedShifts = GetAllowedShifts(unitType)
+                };
+            }
+
             var config = new TabVisibilityConfig
             {
                 UnitType = unitType,
-                ShowCommonTab = true,
+                ShowCommonTab = false,
                 ShowCo2Tab = unitType == ProductionUnitType.Co2,
                 ShowPlasturgieTab = unitType == ProductionUnitType.Plasturgie,
                 ShowBgTab = unitType == ProductionUnitType.Bg,
                 ShowSiroperieTab = unitType == ProductionUnitType.Siroperie,
-                ShowConditionnementTab = unitType == ProductionUnitType.Conditionnement,
+                ShowConditionnementTab = false,
                 EnableBottlingFlowControls = unitType == ProductionUnitType.Conditionnement || unitType == ProductionUnitType.Bg,
                 AllowedShifts = GetAllowedShifts(unitType)
             };

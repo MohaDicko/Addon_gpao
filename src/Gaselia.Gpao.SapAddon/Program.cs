@@ -16,13 +16,36 @@ namespace Gaselia.Gpao.SapAddon
 {
     internal static class Program
     {
-        // V1 : uniquement onglets, champs et tableaux (sans contrôle, calcul ni requête HANA)
-        private const bool UiOnlyV1Mode = true;
+        // Phase 2 : règles de gestion, liaisons SAP HANA, calculs automatiques et validations bloquantes activés
+        private const bool UiOnlyV1Mode = false;
 
         private static Application _sboApp;
         private static Company _sboCompany;
         private static ReceiptFromProductionFormHandler _receiptHandler;
         private static ProductionOrderFormHandler _poHandler;
+
+        private sealed class LazyHanaQueryExecutor : IHanaQueryExecutor
+        {
+            private readonly Func<Company> _companyFactory;
+            private SapHanaQueryExecutor _inner;
+
+            public LazyHanaQueryExecutor(Func<Company> companyFactory)
+            {
+                _companyFactory = companyFactory;
+            }
+
+            public List<Dictionary<string, object>> Query(string hanaSql)
+            {
+                if (_inner == null)
+                {
+                    var cmp = _companyFactory();
+                    if (cmp == null) return new List<Dictionary<string, object>>();
+                    _inner = new SapHanaQueryExecutor(cmp);
+                }
+                return _inner.Query(hanaSql);
+            }
+
+        }
 
         [STAThread]
         private static void Main(string[] args)
@@ -38,16 +61,16 @@ namespace Gaselia.Gpao.SapAddon
                 TerminatePreviousInstances();
                 GpaoDiagnostics.Init();
                 var swBoot = Stopwatch.StartNew();
-                string schemaStampPath = ConnectToSapB1AndResolveStamp(args, out bool skipDiStartup);
-                GpaoDiagnostics.Log($"[BOOT] ConnectToSapB1 completed in {swBoot.ElapsedMilliseconds}ms (skipDiStartup={skipDiStartup})");
+                string schemaStampPath = ConnectUiApiAndResolveStamp(args, out bool schemaAlreadyStamped);
+                GpaoDiagnostics.Log($"[BOOT] ConnectUiApi completed in {swBoot.ElapsedMilliseconds}ms (schemaStamped={schemaAlreadyStamped})");
 
-                var repository = _sboCompany != null ? new HanaProductionRepository(new SapHanaQueryExecutor(_sboCompany)) : null;
+                var repository = new HanaProductionRepository(new LazyHanaQueryExecutor(EnsureDiCompanyConnected));
                 var visibilityService = new TabVisibilityService();
                 var calculationService = new ProductionCalculationService();
                 var validationService = new ProductionValidationService(visibilityService);
 
                 _receiptHandler = new ReceiptFromProductionFormHandler(
-                    _sboApp, _sboCompany, repository, visibilityService, calculationService, validationService, UiOnlyV1Mode);
+                    _sboApp, EnsureDiCompanyConnected, repository, visibilityService, calculationService, validationService, UiOnlyV1Mode);
                 _poHandler = new ProductionOrderFormHandler(_sboApp, visibilityService, repository, UiOnlyV1Mode);
 
                 ApplyEventFilters();
@@ -62,19 +85,20 @@ namespace Gaselia.Gpao.SapAddon
                     BoMessageTime.bmt_Short,
                     BoStatusBarMessageType.smt_Success);
 
-                if (!skipDiStartup)
+                // Connexion DI API (et vérification unique du schéma UDT/UDF si nécessaire) différée après le démarrage UI
+                var initTimer = new System.Windows.Forms.Timer { Interval = 250 };
+                initTimer.Tick += (_, __) =>
                 {
-                    // Initialisation UDT/UDF différée uniquement si le cache de schéma n'est pas encore validé
-                    var initTimer = new System.Windows.Forms.Timer { Interval = 500 };
-                    initTimer.Tick += (_, __) =>
+                    initTimer.Stop();
+                    initTimer.Dispose();
+                    try
                     {
-                        initTimer.Stop();
-                        initTimer.Dispose();
-                        var swSchema = Stopwatch.StartNew();
-                        GpaoDiagnostics.Log("[SCHEMA] Starting EnsureSchemaExists...");
-                        try
+                        var cmp = EnsureDiCompanyConnected();
+                        if (!schemaAlreadyStamped && cmp != null)
                         {
-                            var installer = new SapMetadataInstaller(_sboCompany);
+                            var swSchema = Stopwatch.StartNew();
+                            GpaoDiagnostics.Log("[SCHEMA] Starting EnsureSchemaExists...");
+                            var installer = new SapMetadataInstaller(cmp);
                             installer.EnsureSchemaExists(msg =>
                             {
                                 GpaoDiagnostics.Log($"[SCHEMA] {msg}");
@@ -85,25 +109,25 @@ namespace Gaselia.Gpao.SapAddon
                             swSchema.Stop();
                             GpaoDiagnostics.Log($"[SCHEMA] EnsureSchemaExists completed in {swSchema.ElapsedMilliseconds}ms (stamp saved)");
                             _sboApp.StatusBar.SetText(
-                                $"Addon GPAO Gasélia : schéma UDT/UDF prêt ({swSchema.ElapsedMilliseconds}ms).",
+                                $"Addon GPAO Gasélia : schéma et horaires prêts ({swSchema.ElapsedMilliseconds}ms).",
                                 BoMessageTime.bmt_Short,
                                 BoStatusBarMessageType.smt_Success);
                         }
-                        catch (Exception ex)
+                    }
+                    catch (Exception ex)
+                    {
+                        GpaoDiagnostics.Log($"[DI/SCHEMA ERROR] {ex}");
+                        try
                         {
-                            GpaoDiagnostics.Log($"[SCHEMA ERROR] after {swSchema.ElapsedMilliseconds}ms: {ex}");
-                            try
-                            {
-                                _sboApp.StatusBar.SetText(
-                                    $"[GPAO] Init schéma interrompue : {ex.Message}",
-                                    BoMessageTime.bmt_Long,
-                                    BoStatusBarMessageType.smt_Error);
-                            }
-                            catch { }
+                            _sboApp.StatusBar.SetText(
+                                $"[GPAO] Avertissement DI API : {ex.Message}",
+                                BoMessageTime.bmt_Long,
+                                BoStatusBarMessageType.smt_Error);
                         }
-                    };
-                    initTimer.Start();
-                }
+                        catch { }
+                    }
+                };
+                initTimer.Start();
 
                 System.Windows.Forms.Application.Run();
             }
@@ -130,22 +154,57 @@ namespace Gaselia.Gpao.SapAddon
                         try { proc.Kill(); proc.WaitForExit(1500); } catch { }
                     }
                 }
+
             }
             catch { }
+        }
+
+        private static string ConnectUiApiAndResolveStamp(string[] args, out bool schemaAlreadyStamped)
+        {
+            var sw = Stopwatch.StartNew();
+            var guiApi = new SboGuiApi();
+            string connStr = args != null && args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
+                ? args[0]
+                : "0030002C0030002C00530041005000420044005F00440061007400650076002C0050004C006F006D0056004900490056";
+
+            guiApi.Connect(connStr);
+            _sboApp = guiApi.GetApplication(-1);
+
+            string dbName = "default";
+            try { dbName = _sboApp.Company.DatabaseName ?? "default"; } catch { }
+            foreach (char c in Path.GetInvalidFileNameChars()) dbName = dbName.Replace(c, '_');
+            string stampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"gpao-schema-v5-{dbName}.stamp");
+            schemaAlreadyStamped = File.Exists(stampPath);
+            GpaoDiagnostics.Log($"[CONNECT] UI API connected to DB='{dbName}' in {sw.ElapsedMilliseconds}ms");
+            return stampPath;
+        }
+
+        private static Company EnsureDiCompanyConnected()
+        {
+            if (_sboCompany != null && _sboCompany.Connected)
+            {
+                return _sboCompany;
+            }
+
+            var sw = Stopwatch.StartNew();
+            _sboCompany = (Company)_sboApp.Company.GetDICompany();
+            GpaoDiagnostics.Log($"[CONNECT] DI API GetDICompany() completed in {sw.ElapsedMilliseconds}ms (Connected={_sboCompany?.Connected})");
+            if (_sboCompany == null || !_sboCompany.Connected)
+            {
+                throw new InvalidOperationException("Impossible d'obtenir la connexion DI API via Single Sign-On.");
+            }
+            return _sboCompany;
         }
 
         private static void RunSchemaDiscovery()
         {
             string outPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gpao-db-schema.txt");
             var sb = new System.Text.StringBuilder();
-            ConnectToSapB1AndResolveStamp(Array.Empty<string>(), out _);
-            if (_sboCompany == null)
-            {
-                _sboCompany = (Company)_sboApp.Company.GetDICompany();
-            }
+            ConnectUiApiAndResolveStamp(Array.Empty<string>(), out _);
+            var cmp = EnsureDiCompanyConnected();
 
             sb.AppendLine($"=== SAP B1 DB SCHEMA DISCOVERY ({_sboApp.Company.DatabaseName}) ===");
-            var exec = new SapHanaQueryExecutor(_sboCompany);
+            var exec = new SapHanaQueryExecutor(cmp);
 
             sb.AppendLine("\n--- 1. USER TABLES (OUTB) ---");
             foreach (var r in exec.Query(@"SELECT ""TableName"", ""Descr"", ""ObjectType"" FROM ""OUTB"" WHERE ""TableName"" NOT LIKE 'GAS_%' ORDER BY ""TableName"""))
@@ -181,36 +240,6 @@ ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
             File.WriteAllText(outPath, sb.ToString(), System.Text.Encoding.UTF8);
         }
 
-        private static string ConnectToSapB1AndResolveStamp(string[] args, out bool skipDiStartup)
-        {
-            var sw = Stopwatch.StartNew();
-            var guiApi = new SboGuiApi();
-            string connStr = args.Length > 0
-                ? args[0]
-                : "0030002C0030002C00530041005000420044005F00440061007400650076002C0050004C006F006D0056004900490056";
-
-            guiApi.Connect(connStr);
-            _sboApp = guiApi.GetApplication(-1);
-
-            string dbName = "default";
-            try { dbName = _sboApp.Company.DatabaseName ?? "default"; } catch { }
-            foreach (char c in Path.GetInvalidFileNameChars()) dbName = dbName.Replace(c, '_');
-            string stampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"gpao-schema-v4-{dbName}.stamp");
-            skipDiStartup = UiOnlyV1Mode && File.Exists(stampPath);
-            GpaoDiagnostics.Log($"[CONNECT] UI API connected to DB='{dbName}' in {sw.ElapsedMilliseconds}ms");
-
-            if (skipDiStartup) return stampPath;
-
-            sw.Restart();
-            _sboCompany = (Company)_sboApp.Company.GetDICompany();
-            GpaoDiagnostics.Log($"[CONNECT] DI API GetDICompany() completed in {sw.ElapsedMilliseconds}ms (Connected={_sboCompany?.Connected})");
-            if (!_sboCompany.Connected)
-            {
-                throw new InvalidOperationException("Impossible d'obtenir la connexion DI API via Single Sign-On.");
-            }
-            return stampPath;
-        }
-
         private static void ApplyEventFilters()
         {
             var filters = new EventFilters();
@@ -225,6 +254,12 @@ ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
             resizeFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
             resizeFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
 
+            var closeFilter = filters.Add(BoEventTypes.et_FORM_CLOSE);
+            closeFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            var activateFilter = filters.Add(BoEventTypes.et_FORM_ACTIVATE);
+            activateFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
             var pressFilter = filters.Add(BoEventTypes.et_ITEM_PRESSED);
             pressFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
 
@@ -233,6 +268,9 @@ ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
 
             var lostFocusFilter = filters.Add(BoEventTypes.et_LOST_FOCUS);
             lostFocusFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+
+            var validateFilter = filters.Add(BoEventTypes.et_VALIDATE);
+            validateFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
 
             var dataLoadFilter = filters.Add(BoEventTypes.et_FORM_DATA_LOAD);
             dataLoadFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
@@ -274,34 +312,58 @@ ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
             }
             catch (Exception ex)
             {
-                _sboApp.StatusBar.SetText($"[GPAO] {ex.Message}", BoMessageTime.bmt_Medium, BoStatusBarMessageType.smt_Error);
+                GpaoDiagnostics.Log($"[ITEM_EVENT ERROR] form={formUid} type={pVal.FormTypeEx} ev={pVal.EventType} item={pVal.ItemUID}: {ex}");
+                try
+                {
+                    _sboApp.StatusBar.SetText(
+                        $"[GPAO] {ex.Message}",
+                        BoMessageTime.bmt_Short,
+                        BoStatusBarMessageType.smt_Error);
+                }
+                catch { }
             }
         }
 
-        private static void OnFormDataEvent(ref BusinessObjectInfo boInfo, out bool bubbleEvent)
+        private static void OnFormDataEvent(ref BusinessObjectInfo businessObjectInfo, out bool bubbleEvent)
         {
             bubbleEvent = true;
             try
             {
-                if (boInfo.FormTypeEx == ReceiptFromProductionFormHandler.FormTypeEx)
+                if (businessObjectInfo.FormTypeEx == ReceiptFromProductionFormHandler.FormTypeEx)
                 {
-                    _receiptHandler.HandleFormDataEvent(ref boInfo, ref bubbleEvent);
+                    _receiptHandler.HandleFormDataEvent(ref businessObjectInfo, ref bubbleEvent);
                 }
             }
             catch (Exception ex)
             {
-                _sboApp.StatusBar.SetText($"[GPAO] {ex.Message}", BoMessageTime.bmt_Medium, BoStatusBarMessageType.smt_Error);
+                GpaoDiagnostics.Log($"[FORM_DATA ERROR] form={businessObjectInfo.FormUID} ev={businessObjectInfo.EventType}: {ex}");
+                try
+                {
+                    _sboApp.StatusBar.SetText(
+                        $"[GPAO] {ex.Message}",
+                        BoMessageTime.bmt_Short,
+                        BoStatusBarMessageType.smt_Error);
+                }
+                catch { }
             }
         }
 
         private static void OnAppEvent(BoAppEventTypes eventType)
         {
             GpaoDiagnostics.Log($"[APP_EVENT] {eventType}");
-            if (eventType == BoAppEventTypes.aet_ShutDown ||
-                eventType == BoAppEventTypes.aet_CompanyChanged ||
-                eventType == BoAppEventTypes.aet_ServerTerminition)
+            switch (eventType)
             {
-                System.Windows.Forms.Application.Exit();
+                case BoAppEventTypes.aet_ShutDown:
+                case BoAppEventTypes.aet_CompanyChanged:
+                case BoAppEventTypes.aet_ServerTerminition:
+                    try
+                    {
+                        if (_sboCompany != null && _sboCompany.Connected)
+                            _sboCompany.Disconnect();
+                    }
+                    catch { }
+                    System.Windows.Forms.Application.Exit();
+                    break;
             }
         }
     }
