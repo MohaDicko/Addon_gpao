@@ -28,6 +28,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
         private static bool _uidsLoaded;
         private static string _cachedStartLabelUid;
         private static string _cachedCloseLabelUid;
+        private static string _cachedUomLabelUid;
+        private static string _cachedUomEditUid;
+        private static string _cachedCalcLabelUid;
+        private static string _cachedUpdateBtnUid;
 
         public ProductionOrderFormHandler(
             Application sboApp,
@@ -155,13 +159,25 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int rowStep = 16;
             try
             {
-                var leftAnchor = form.Items.Item("6");   // N° produit (bord droit de la colonne gauche, aligné avec "Mettre à jour maintenant...")
+                var leftAnchor = form.Items.Item("6");   // N° produit
                 var statusItem = form.Items.Item("10");  // Statut (ligne 2)
                 int step = leftAnchor.Top - statusItem.Top;
                 if (step >= 14 && step <= 24) rowStep = step;
 
-                colLeft = leftAnchor.Left + leftAnchor.Width + 24;
-                // Aligné exactement à côté de « Calcul de la date d'acheminement / À la date de début » (6 lignes sous Statut)
+                int rightEdge = leftAnchor.Left + leftAnchor.Width;
+                if (!string.IsNullOrEmpty(_cachedUpdateBtnUid))
+                {
+                    try
+                    {
+                        var updBtn = form.Items.Item(_cachedUpdateBtnUid);
+                        if (updBtn.Left + updBtn.Width > rightEdge)
+                            rightEdge = updBtn.Left + updBtn.Width;
+                    }
+                    catch { }
+                }
+
+                colLeft = rightEdge + 24;
+                // Aligné exactement à côté de « Calcul date acheminement / À la date de début » (6 lignes sous Statut)
                 baseTop = statusItem.Top + (6 * rowStep);
             }
             catch { }
@@ -195,10 +211,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 try
                 {
                     var parts = File.ReadAllText(stampFile).Split('|');
-                    if (parts.Length >= 2)
+                    if (parts.Length >= 6)
                     {
                         _cachedStartLabelUid = parts[0].Trim();
                         _cachedCloseLabelUid = parts[1].Trim();
+                        _cachedUomLabelUid = parts[2].Trim();
+                        _cachedUomEditUid = parts[3].Trim();
+                        _cachedCalcLabelUid = parts[4].Trim();
+                        _cachedUpdateBtnUid = parts[5].Trim();
                         _uidsLoaded = true;
                     }
                 }
@@ -207,56 +227,127 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             if (_uidsLoaded)
             {
-                if (!string.IsNullOrEmpty(_cachedStartLabelUid))
-                    TrySetStaticCaption(form, _cachedStartLabelUid, "Date d'ouverture");
-                if (!string.IsNullOrEmpty(_cachedCloseLabelUid))
-                    TrySetStaticCaption(form, _cachedCloseLabelUid, "Date de fin");
-                return;
-            }
-
-            // Fast-path SAP B1 10.0 standard UIDs (234000006 = Date de lancement, 52 = Date de clôture réelle)
-            if (TryRenameMatchingUid(form, "234000006", "lancement", "Date d'ouverture") &&
-                TryRenameMatchingUid(form, "52", "cl", "Date de fin"))
-            {
-                _cachedStartLabelUid = "234000006";
-                _cachedCloseLabelUid = "52";
-                _uidsLoaded = true;
-                try { File.WriteAllText(stampFile, "234000006|52"); } catch { }
+                ApplyCachedStandardLabelFixes(form);
                 return;
             }
 
             // Découverte unique au tout premier lancement puis mise en cache disque permanente
             _cachedStartLabelUid = string.Empty;
             _cachedCloseLabelUid = string.Empty;
+            _cachedUomLabelUid = string.Empty;
+            _cachedUomEditUid = string.Empty;
+            _cachedCalcLabelUid = string.Empty;
+            _cachedUpdateBtnUid = string.Empty;
+
+            int uomLblTop = -1;
+            int uomLblRight = -1;
             int count = form.Items.Count;
             for (int idx = 0; idx < count; idx++)
             {
                 try
                 {
                     var it = form.Items.Item(idx);
-                    if (it.Type != BoFormItemTypes.it_STATIC) continue;
-                    var st = (StaticText)it.Specific;
-                    string caption = st.Caption;
-                    if (string.IsNullOrEmpty(caption)) continue;
+                    if (it.Type == BoFormItemTypes.it_STATIC)
+                    {
+                        string caption = ((StaticText)it.Specific).Caption;
+                        if (string.IsNullOrEmpty(caption)) continue;
 
-                    if (caption.IndexOf("lancement", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        _cachedStartLabelUid = it.UniqueID;
-                        st.Caption = "Date d'ouverture";
+                        if (caption.IndexOf("lancement", StringComparison.OrdinalIgnoreCase) >= 0)
+                            _cachedStartLabelUid = it.UniqueID;
+                        else if (caption.IndexOf("clôture", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 caption.IndexOf("cloture", StringComparison.OrdinalIgnoreCase) >= 0)
+                            _cachedCloseLabelUid = it.UniqueID;
+                        else if (caption.IndexOf("Nom unit", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            _cachedUomLabelUid = it.UniqueID;
+                            uomLblTop = it.Top;
+                            uomLblRight = it.Left + it.Width;
+                        }
+                        else if (caption.IndexOf("achemin", StringComparison.OrdinalIgnoreCase) >= 0)
+                            _cachedCalcLabelUid = it.UniqueID;
                     }
-                    else if (caption.IndexOf("clôture", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             caption.IndexOf("cloture", StringComparison.OrdinalIgnoreCase) >= 0)
+                    else if (it.Type == BoFormItemTypes.it_BUTTON)
                     {
-                        _cachedCloseLabelUid = it.UniqueID;
-                        st.Caption = "Date de fin";
+                        string caption = ((Button)it.Specific).Caption;
+                        if (!string.IsNullOrEmpty(caption) && caption.IndexOf("Mettre", StringComparison.OrdinalIgnoreCase) >= 0)
+                            _cachedUpdateBtnUid = it.UniqueID;
                     }
                 }
                 catch { }
             }
 
+            if (uomLblTop >= 0)
+            {
+                for (int idx = 0; idx < count; idx++)
+                {
+                    try
+                    {
+                        var it = form.Items.Item(idx);
+                        if (it.Type == BoFormItemTypes.it_EDIT &&
+                            Math.Abs(it.Top - uomLblTop) <= 3 &&
+                            it.Left >= uomLblRight - 25 &&
+                            it.Left <= uomLblRight + 40)
+                        {
+                            _cachedUomEditUid = it.UniqueID;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+            }
+
             _uidsLoaded = true;
-            try { File.WriteAllText(stampFile, $"{_cachedStartLabelUid}|{_cachedCloseLabelUid}"); } catch { }
-            GpaoDiagnostics.Log($"  [OWOR RENAME CACHED] startUid='{_cachedStartLabelUid}', closeUid='{_cachedCloseLabelUid}'");
+            try
+            {
+                File.WriteAllText(
+                    stampFile,
+                    $"{_cachedStartLabelUid}|{_cachedCloseLabelUid}|{_cachedUomLabelUid}|{_cachedUomEditUid}|{_cachedCalcLabelUid}|{_cachedUpdateBtnUid}");
+            }
+            catch { }
+
+            ApplyCachedStandardLabelFixes(form);
+            GpaoDiagnostics.Log($"  [OWOR UIDS CACHED] start='{_cachedStartLabelUid}', close='{_cachedCloseLabelUid}', uom='{_cachedUomLabelUid}'/'{_cachedUomEditUid}', calc='{_cachedCalcLabelUid}', upd='{_cachedUpdateBtnUid}'");
+        }
+
+        private static void ApplyCachedStandardLabelFixes(Form form)
+        {
+            if (!string.IsNullOrEmpty(_cachedStartLabelUid))
+                TrySetStaticCaption(form, _cachedStartLabelUid, "Date d'ouverture");
+            if (!string.IsNullOrEmpty(_cachedCloseLabelUid))
+                TrySetStaticCaption(form, _cachedCloseLabelUid, "Date de fin");
+            if (!string.IsNullOrEmpty(_cachedCalcLabelUid))
+                TrySetStaticCaption(form, _cachedCalcLabelUid, "Calcul date acheminement");
+
+            // Élargir « Nom unité de mesure » + décaler son champ gris de +38px pour qu'il ne soit plus masqué
+            if (!string.IsNullOrEmpty(_cachedUomLabelUid))
+            {
+                try
+                {
+                    var lbl = form.Items.Item(_cachedUomLabelUid);
+                    lbl.Width = lbl.Width + 38;
+                }
+                catch { }
+            }
+            if (!string.IsNullOrEmpty(_cachedUomEditUid))
+            {
+                try
+                {
+                    var ed = form.Items.Item(_cachedUomEditUid);
+                    ed.Left = ed.Left + 38;
+                }
+                catch { }
+            }
+
+            // Élargir le bouton « Mettre à jour maintenant... » de +38px pour afficher le texte complet
+            if (!string.IsNullOrEmpty(_cachedUpdateBtnUid))
+            {
+                try
+                {
+                    var btn = form.Items.Item(_cachedUpdateBtnUid);
+                    btn.Width = btn.Width + 38;
+                }
+                catch { }
+            }
         }
 
         private static void TrySetStaticCaption(Form form, string uid, string newCaption)
