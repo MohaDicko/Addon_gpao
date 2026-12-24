@@ -85,6 +85,9 @@ namespace Gaselia.Gpao.Core.Models
         /// <summary>Quantité totale de préformes déjà chargées sur les quarts précédents du même OF (RG-BG-12).</summary>
         public decimal AlreadyLoadedPreformsOnOrder { get; set; }
 
+        /// <summary>Quantités de base nomenclature (WOR1.BaseQty) par famille MP (RG-BG-39..46).</summary>
+        public Dictionary<string, decimal> BomBaseQtyByMaterial { get; set; } = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Champs renommés/ajoutés sur OWOR (Slide 6).</summary>
         public DateTime? OpenDate { get; set; }
         public TimeSpan? OpenTime { get; set; }

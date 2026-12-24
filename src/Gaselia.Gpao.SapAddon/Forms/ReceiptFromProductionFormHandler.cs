@@ -513,23 +513,70 @@ namespace Gaselia.Gpao.SapAddon.Forms
             }
             catch { }
 
-            if (pane == PanePlasturgie)
+            if (pane == PaneBg)
+            {
+                var session = GetOrCreateSession(form);
+                if (_repository != null)
+                {
+                    var preforms = _repository.GetItemsByGamme("PRF", "PREFORME");
+                    if (!string.IsNullOrWhiteSpace(session.OrderRef?.PreformItemName))
+                    {
+                        string pf = session.OrderRef.PreformItemName.Length > 50 ? session.OrderRef.PreformItemName.Substring(0, 50) : session.OrderRef.PreformItemName;
+                        if (!preforms.Contains(pf, StringComparer.OrdinalIgnoreCase)) preforms.Insert(0, pf);
+                    }
+                    TryPopulateCombo(form, "cBgPrfT", preforms.Select(x => (x, x)));
+
+                    var caps = _repository.GetItemsByGamme("CPS", "BOUCHON");
+                    if (!string.IsNullOrWhiteSpace(session.OrderRef?.CapItemName))
+                    {
+                        string cp = session.OrderRef.CapItemName.Length > 50 ? session.OrderRef.CapItemName.Substring(0, 50) : session.OrderRef.CapItemName;
+                        if (!caps.Contains(cp, StringComparer.OrdinalIgnoreCase)) caps.Insert(0, cp);
+                    }
+                    TryPopulateCombo(form, "cBgBchT", caps.Select(x => (x, x)));
+                }
+                PopulateInterferenceMachineCombo(form, "mIntBg", session.LineRef?.Code ?? string.Empty, ProductionUnitType.Bg);
+            }
+            else if (pane == PaneCo2)
+            {
+                var session = GetOrCreateSession(form);
+                PopulateInterferenceMachineCombo(form, "mIntCo2", session.LineRef?.Code ?? string.Empty, ProductionUnitType.Co2);
+            }
+            else if (pane == PanePlasturgie)
             {
                 TryPopulateCombo(form, "cPlType", new[] { ("PREFORME", "Préforme"), ("BOUCHON", "Bouchon") });
                 TryPopulateCombo(form, "cPlCoul", new[] { "TRANSPARENT", "BLEU", "BLANC", "ROUGE", "VERT", "NOIR", "JAUNE", "ORANGE", "AUTRE" }.Select(c => (c, c)));
                 TryPopulateCombo(form, "cPlGram", new[] { "14g", "16.5g", "18g", "18.7g", "21g", "24g", "28g", "32g", "38g", "2.2g", "2.5g", "3.0g" }.Select(g => (g, g)));
                 TryPopulateCombo(form, "cPlStck", new[] { ("CARTON", "Carton"), ("CAISSE", "Caisse"), ("BIGBAG", "Big bag") });
+                var session = GetOrCreateSession(form);
+                PopulateInterferenceMachineCombo(form, "mIntPl", session.LineRef?.Code ?? string.Empty, ProductionUnitType.Plasturgie);
             }
             else if (pane == PaneSiroperie)
             {
-                TryPopulateCombo(form, "cSiType", new[] { ("SIMPLE", "Simple"), ("COMPOSE", "Composé") });
-                try
-                {
-                    var cmbSiQ = (ComboBox)form.Items.Item("cSiQrt").Specific;
-                    if (cmbSiQ.ValidValues.Count == 0) PopulateShiftCombo(cmbSiQ, ProductionUnitType.Siroperie);
-                }
-                catch { }
+                var session = GetOrCreateSession(form);
+                PopulateInterferenceMachineCombo(form, "mIntSir", session.LineRef?.Code ?? string.Empty, ProductionUnitType.Siroperie);
             }
+        }
+
+        private void PopulateInterferenceMachineCombo(Form form, string mtxUid, string lineCode, ProductionUnitType unitType)
+        {
+            if (!ItemExists(form, mtxUid)) return;
+            try
+            {
+                var mtx = (Matrix)form.Items.Item(mtxUid).Specific;
+                var colMach = mtx.Columns.Item("colMach");
+                while (colMach.ValidValues.Count > 0)
+                    colMach.ValidValues.Remove(0, BoSearchKey.psk_Index);
+
+                var machines = _repository != null
+                    ? _repository.GetMachinesForLine(lineCode, unitType)
+                    : new List<string> { "Ligne entière" };
+                foreach (var m in machines)
+                {
+                    string v = m.Length > 50 ? m.Substring(0, 50) : m;
+                    colMach.ValidValues.Add(v, v);
+                }
+            }
+            catch { }
         }
 
         private static void TryPopulateCombo(Form form, string cmbUid, IEnumerable<(string Val, string Desc)> values)
@@ -734,11 +781,11 @@ namespace Gaselia.Gpao.SapAddon.Forms
             y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgJour", "tBgJour", "Jour", "U_GAS_BG_JOUR", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, p, "lBgPrfT", "tBgPrfT", "Type de préforme", "U_GAS_BG_PREF_TYP", col2, y);
+            PlaceCombo(form, createMissing, p, "lBgPrfT", "cBgPrfT", "Type de préforme", "U_GAS_BG_PREF_TYP", col2, y);
             y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgCode", "tBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, y, readOnly: true);
-            PlaceEdit(form, createMissing, p, "lBgBchT", "tBgBchT", "Type de bouchon", "U_GAS_BG_BOUC_TYP", col2, y);
+            PlaceCombo(form, createMissing, p, "lBgBchT", "cBgBchT", "Type de bouchon", "U_GAS_BG_BOUC_TYP", col2, y);
             y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgProd", "tBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, y, readOnly: true);
@@ -1888,7 +1935,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             if (createMissing)
             {
                 AddMatrixCol(mtx, "colLine", "#", 25, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
-                AddMatrixCol(mtx, "colMach", "Machine", 100, "udIntMach", BoFormItemTypes.it_EDIT, editable: true);
+                AddMatrixCol(mtx, "colMach", "Machine", 110, "udIntMach", BoFormItemTypes.it_COMBO_BOX, editable: true);
                 AddMatrixCol(mtx, "colDeb", "Début", 55, "udIntDeb", BoFormItemTypes.it_EDIT, editable: true);
                 AddMatrixCol(mtx, "colFin", "Fin", 55, "udIntFin", BoFormItemTypes.it_EDIT, editable: true);
                 var catCol = AddMatrixCol(mtx, "colCat", "Catégorie", 110, "udIntCat", BoFormItemTypes.it_COMBO_BOX, editable: true);
@@ -2090,7 +2137,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 var mtx = (Matrix)form.Items.Item(activeMtx).Specific;
                 for (int i = 1; i <= mtx.RowCount; i++)
                 {
-                    string mach = ((EditText)mtx.Columns.Item("colMach").Cells.Item(i).Specific).Value?.Trim() ?? string.Empty;
+                    string mach = string.Empty;
+                    try { mach = ((ComboBox)mtx.Columns.Item("colMach").Cells.Item(i).Specific).Selected?.Value?.Trim() ?? string.Empty; }
+                    catch
+                    {
+                        try { mach = ((EditText)mtx.Columns.Item("colMach").Cells.Item(i).Specific).Value?.Trim() ?? string.Empty; } catch { }
+                    }
                     string deb = ((EditText)mtx.Columns.Item("colDeb").Cells.Item(i).Specific).Value?.Trim();
                     string fin = ((EditText)mtx.Columns.Item("colFin").Cells.Item(i).Specific).Value?.Trim();
                     string catRaw = ((ComboBox)mtx.Columns.Item("colCat").Cells.Item(i).Specific).Selected?.Value ?? "2";

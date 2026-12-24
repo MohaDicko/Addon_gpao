@@ -58,6 +58,7 @@ namespace Gaselia.Gpao.Core.Services
             }
 
             ValidateInterferences(doc, result);
+            ValidateTrsCoherence(doc, result);
 
             return result;
         }
@@ -445,6 +446,97 @@ namespace Gaselia.Gpao.Core.Services
             RequireStrictlyPositive(bg.ShrinkFilmKg, "BgFilmRetractable", "Film rétractable (Kg)", result);
             RequireStrictlyPositive(bg.StretchFilmKg, "BgFilmEtirable", "Film étirable (Kg)", result);
             RequireStrictlyPositive(bg.ConsumedGlueUnits, "BgColleConso", "Colle consommée (u)", result);
+
+            // RG-BG-39 à 46 : Alertes d'écart de consommation matières premières par rapport à la nomenclature de l'OF
+            var bom = doc.ProductionOrder?.BomBaseQtyByMaterial;
+            if (bom != null && bom.Count > 0 && doc.ContentTabQuantity > 0m)
+            {
+                decimal tolPct = doc.Parameters?.BgMaterialTolerancePercent ?? 10m;
+                WarnIfBelowBom(bg.ConsumedPreforms, "PREFORME", "RG-BG-39", "BgPreformeConso", "Préforme consommée", doc.ContentTabQuantity, bom, result);
+                WarnIfBelowBom(bg.ConsumedCaps, "BOUCHON", "RG-BG-40", "BgBouchonConso", "Bouchon consommé", doc.ContentTabQuantity, bom, result);
+                WarnIfBelowBom(bg.ConsumedLabels, "ETIQUETTE", "RG-BG-41", "BgEtiquetteConso", "Étiquette consommée", doc.ContentTabQuantity, bom, result);
+                WarnIfBelowBom(bg.FilledBeverageLiters, "BOISSON", "RG-BG-42", "BgBoissonSoutiree", "Boisson soutirée", doc.ContentTabQuantity, bom, result);
+
+                if (!isNonCarbonated)
+                    WarnIfOutsideBomTolerance(bg.ConsumedCo2Kg, "CO2", "RG-BG-43", "BgCo2Conso", "CO2 consommé", doc.ContentTabQuantity, bom, tolPct, result);
+                WarnIfOutsideBomTolerance(bg.ShrinkFilmKg, "FILM_RET", "RG-BG-44", "BgFilmRetractable", "Film rétractable", doc.ContentTabQuantity, bom, tolPct, result);
+                WarnIfOutsideBomTolerance(bg.StretchFilmKg, "FILM_ETI", "RG-BG-45", "BgFilmEtirable", "Film étirable", doc.ContentTabQuantity, bom, tolPct, result);
+                WarnIfOutsideBomTolerance(bg.ConsumedGlueUnits, "COLLE", "RG-BG-46", "BgColleConso", "Colle consommée", doc.ContentTabQuantity, bom, tolPct, result);
+            }
+        }
+
+        private static void WarnIfBelowBom(
+            decimal? actual,
+            string bomKey,
+            string ruleCode,
+            string fieldName,
+            string label,
+            decimal contentQty,
+            System.Collections.Generic.Dictionary<string, decimal> bom,
+            ValidationResult result)
+        {
+            if (!actual.HasValue || !bom.TryGetValue(bomKey, out decimal baseQty) || baseQty <= 0m) return;
+            decimal expected = Math.Round(contentQty * baseQty, 2);
+            if (actual.Value < expected)
+            {
+                result.AddWarning(ruleCode, fieldName, $"{label} ({actual.Value}) est inférieure à la quantité nomenclature attendue ({expected}).");
+            }
+        }
+
+        private static void WarnIfOutsideBomTolerance(
+            decimal? actual,
+            string bomKey,
+            string ruleCode,
+            string fieldName,
+            string label,
+            decimal contentQty,
+            System.Collections.Generic.Dictionary<string, decimal> bom,
+            decimal tolPct,
+            ValidationResult result)
+        {
+            if (!actual.HasValue || !bom.TryGetValue(bomKey, out decimal baseQty) || baseQty <= 0m) return;
+            decimal expected = Math.Round(contentQty * baseQty, 2);
+            if (expected <= 0m) return;
+            decimal diffPct = Math.Abs(actual.Value - expected) / expected * 100m;
+            if (diffPct > tolPct)
+            {
+                result.AddWarning(ruleCode, fieldName, $"{label} ({actual.Value}) présente un écart de {diffPct:0.#} % par rapport à la nomenclature ({expected}, tolérance ±{tolPct:0.#} %).");
+            }
+        }
+
+        private static void ValidateTrsCoherence(ProductionTrackingDocument doc, ValidationResult result)
+        {
+            if (doc.Line == null || doc.Line.NominalCadence <= 0m || !doc.Common.StartTime.HasValue || !doc.Common.EndTime.HasValue)
+                return;
+
+            var calc = new ProductionCalculationService();
+            var trs = calc.CalculateTrsTrg(doc);
+
+            if (trs.OperatingLossMin < 0m)
+            {
+                result.AddWarning(
+                    "RG-BG-62",
+                    "PerteOperatoire",
+                    $"La perte opératoire calculée est négative ({trs.OperatingLossMin:0.##} min). Vérifiez la cadence ou les quantités.");
+            }
+
+            if (trs.PerformanceRate > 1m)
+            {
+                result.AddWarning(
+                    "RG-BG-69",
+                    "TauxPerformance",
+                    $"Le taux de performance calculé dépasse 100 % ({trs.PerformanceRate * 100m:0.##} %). Vérifiez la cadence ou les arrêts.");
+            }
+
+            if (doc.Line.UnitType == ProductionUnitType.Bg &&
+                doc.Common.FilledBottles.HasValue &&
+                trs.ProducedQuantityUnits > doc.Common.FilledBottles.Value)
+            {
+                result.AddWarning(
+                    "RG-BG-65",
+                    "QuantiteProduite",
+                    $"La quantité produite ({trs.ProducedQuantityUnits}) dépasse le nombre de bouteilles soutirées ({doc.Common.FilledBottles.Value}).");
+            }
         }
 
         private void ValidateSiroperie(ProductionTrackingDocument doc, ValidationResult result)

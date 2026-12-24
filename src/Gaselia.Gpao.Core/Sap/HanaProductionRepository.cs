@@ -132,7 +132,7 @@ ORDER BY T0.""DocEntry"" DESC";
                 receiptQtyInPacks,
                 bottlesPerPack);
 
-            return new ProductionOrderRef
+            var orderRef = new ProductionOrderRef
             {
                 DocEntry = ToInt(r["DocEntry"]),
                 DocNum = ToInt(r["DocNum"]),
@@ -159,6 +159,72 @@ ORDER BY T0.""DocEntry"" DESC";
                 EndTime = ToNullableTime(r["EndTime"]),
                 Shift = ToNullableShift(r["Shift"])
             };
+
+            LoadOrderBomMaterials(orderRef);
+            return orderRef;
+        }
+
+        private void LoadOrderBomMaterials(ProductionOrderRef orderRef)
+        {
+            if (orderRef == null || orderRef.DocEntry <= 0) return;
+            string sql = $@"
+SELECT IFNULL(I.""U_Gamme"", '') AS ""Gamme"", IFNULL(I.""ItemName"", '') AS ""ItemName"", IFNULL(W.""BaseQty"", 0) AS ""BaseQty""
+FROM ""WOR1"" W
+INNER JOIN ""OITM"" I ON I.""ItemCode"" = W.""ItemCode""
+WHERE W.""DocEntry"" = {orderRef.DocEntry}";
+
+            foreach (var r in SafeQuery(sql))
+            {
+                decimal baseQty = ToDecimal(r["BaseQty"]);
+                if (baseQty <= 0m) continue;
+                string gamme = (Convert.ToString(r["Gamme"]) ?? string.Empty).Trim().ToUpperInvariant();
+                string name = (Convert.ToString(r["ItemName"]) ?? string.Empty).Trim().ToUpperInvariant();
+
+                string key = null;
+                if (gamme == "PRF" || name.Contains("PREFORME") || name.Contains("PRÉFORME")) key = "PREFORME";
+                else if (gamme == "CPS" || name.Contains("BOUCHON")) key = "BOUCHON";
+                else if (gamme == "CO2" || name.Contains("CO2")) key = "CO2";
+                else if (name.Contains("ETIQUETTE") || name.Contains("ÉTIQUETTE")) key = "ETIQUETTE";
+                else if (name.Contains("RETRACT") || name.Contains("RÉTRACT")) key = "FILM_RET";
+                else if (name.Contains("ETIRAB") || name.Contains("ÉTIRAB")) key = "FILM_ETI";
+                else if (name.Contains("COLLE")) key = "COLLE";
+                else if (name.Contains("SIROP") || name.Contains("BOISSON")) key = "BOISSON";
+
+                if (key != null)
+                {
+                    orderRef.BomBaseQtyByMaterial[key] = orderRef.BomBaseQtyByMaterial.TryGetValue(key, out decimal prev)
+                        ? prev + baseQty
+                        : baseQty;
+                }
+            }
+        }
+
+        /// <summary>
+        /// RG-BG-22 / RG-BG-24 : Liste les articles d'une gamme (ex: 'PRF' préformes, 'CPS' bouchons).
+        /// </summary>
+        public List<string> GetItemsByGamme(string gammeCode, string nameKeywordFallback)
+        {
+            string safeGamme = EscapeHanaString((gammeCode ?? string.Empty).Trim().ToUpperInvariant());
+            string safeKw = EscapeHanaString((nameKeywordFallback ?? string.Empty).Trim().ToUpperInvariant());
+            string sql = $@"
+SELECT DISTINCT TOP 80 TRIM(IFNULL(""ItemName"", '')) AS ""ItemName""
+FROM ""OITM""
+WHERE IFNULL(""ItemName"", '') <> ''
+  AND (UPPER(IFNULL(""U_Gamme"", '')) = '{safeGamme}'
+       OR ('' <> '{safeKw}' AND UPPER(IFNULL(""ItemName"", '')) LIKE '%{safeKw}%'))
+ORDER BY ""ItemName""";
+
+            var list = new List<string>();
+            foreach (var r in SafeQuery(sql))
+            {
+                string n = Convert.ToString(r["ItemName"])?.Trim();
+                if (!string.IsNullOrEmpty(n))
+                {
+                    if (n.Length > 50) n = n.Substring(0, 50);
+                    if (!list.Contains(n, StringComparer.OrdinalIgnoreCase)) list.Add(n);
+                }
+            }
+            return list;
         }
 
         /// <summary>

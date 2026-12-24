@@ -213,6 +213,15 @@ namespace Gaselia.Gpao.Tests
             var cadWarn = _validator.Validate(doc);
             Assert.True(cadWarn.IsValid);
             Assert.Contains(cadWarn.Warnings, w => w.RuleCode == "RG-BG-09");
+
+            // Alerte consommation MP sous la nomenclature (RG-BG-40) & alerte perte opératoire négative / performance > 100% (RG-BG-62/69)
+            doc.Common.OperatingCadence = 34000m;
+            doc.ProductionOrder.BomBaseQtyByMaterial["BOUCHON"] = 12.5m; // attendu = 12973 * 12.5 = 162162.5 > 160000 saisis
+            doc.Line.NominalCadence = 15000m; // cadence nominale basse pour déclencher perf > 100% et perte opératoire < 0
+            var bomAndTrsWarn = _validator.Validate(doc);
+            Assert.Contains(bomAndTrsWarn.Warnings, w => w.RuleCode == "RG-BG-40");
+            Assert.Contains(bomAndTrsWarn.Warnings, w => w.RuleCode == "RG-BG-62");
+            Assert.Contains(bomAndTrsWarn.Warnings, w => w.RuleCode == "RG-BG-69");
         }
 
         [Fact]
