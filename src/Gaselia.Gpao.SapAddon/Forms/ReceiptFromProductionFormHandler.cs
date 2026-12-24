@@ -68,6 +68,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
             public ProductionOrderRef OrderRef = new ProductionOrderRef();
             public ProductionLineRef LineRef = new ProductionLineRef { UnitType = ProductionUnitType.Aucune };
             public ItemMasterRef ItemRef = new ItemMasterRef();
+            public GpaoParameters Parameters = new GpaoParameters();
+            public bool ParametersLoaded;
             public ProductionUnitType? AppliedUnitVisibility;
         }
 
@@ -200,6 +202,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     ResolveAndWriteTeamLeaderName(form);
 
                     var doc = ReadDocumentFromForm(form);
+                    if (_repository != null && doc.Common.Shift.HasValue && doc.ProductionOrder.DocEntry > 0)
+                    {
+                        int currentOignEntry = ParseInt(form.DataSources.DBDataSources.Item("OIGN").GetValue("DocEntry", 0));
+                        doc.DuplicateShiftDetected = _repository.HasDuplicateShiftEntry(
+                            doc.Line?.Code ?? string.Empty,
+                            doc.DocumentDate,
+                            doc.Common.Shift.Value,
+                            doc.ProductionOrder.DocEntry,
+                            currentOignEntry);
+                    }
                     var trs = _calculationService.RecalculateAll(doc);
                     WriteCalculatedFieldsToForm(form, doc, trs);
 
@@ -533,12 +545,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static string XmlEsc(string s) => SecurityElement.Escape(s ?? string.Empty);
 
-        private int PlaceCommonBaseBlock(Form form, bool createMissing, int pane, string prefix, ProductionUnitType unitType, int col1, int col2, int y, bool includeHeader = true)
+        private int PlaceCommonBaseBlock(Form form, bool createMissing, int pane, string prefix, ProductionUnitType unitType, int col1, int col2, int y, bool includeHeader = true, int rowStep = RowStep)
         {
             if (includeHeader)
             {
                 PlaceHeader(form, createMissing, pane, $"hCm{prefix}", "| Socle commun", col1, y);
-                y += RowStep;
+                y += rowStep;
             }
 
             var cmbEq = PlaceCombo(form, createMissing, pane, $"lEq{prefix}", $"cEq{prefix}", "Équipe", "U_GAS_EQUIPE", col1, y);
@@ -549,19 +561,19 @@ namespace Gaselia.Gpao.SapAddon.Forms
             }
             var cmbQr = PlaceCombo(form, createMissing, pane, $"lQr{prefix}", $"cQr{prefix}", "Quart", "U_GAS_QUART", col2, y);
             if (createMissing && cmbQr != null) PopulateShiftCombo(cmbQr, unitType);
-            y += RowStep;
+            y += rowStep;
 
             PlaceEdit(form, createMissing, pane, $"lCE{prefix}", $"tCE{prefix}", "Code Chef Équipe", "U_GAS_CHEF_EQ", col1, y);
             PlaceEdit(form, createMissing, pane, $"lNE{prefix}", $"tNE{prefix}", "Nom Chef Équipe", "U_GAS_NOM_CHEF", col2, y, readOnly: true);
-            y += RowStep;
+            y += rowStep;
 
             PlaceEdit(form, createMissing, pane, $"lDD{prefix}", $"tDD{prefix}", "Date Début", "U_GAS_DATE_DEB", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, pane, $"lHD{prefix}", $"tHD{prefix}", "Heure Début", "U_GAS_HEURE_DEB", col2, y, readOnly: true);
-            y += RowStep;
+            y += rowStep;
 
             PlaceEdit(form, createMissing, pane, $"lDF{prefix}", $"tDF{prefix}", "Date Fin", "U_GAS_DATE_FIN", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, pane, $"lHF{prefix}", $"tHF{prefix}", "Heure Fin", "U_GAS_HEURE_FIN", col2, y, readOnly: true);
-            return y + RowStep;
+            return y + rowStep;
         }
 
         private void BuildCo2Tab(Form form, bool createMissing, int top, int col1, int col2, int col3, int rightWidth, int areaHeight)
@@ -685,30 +697,33 @@ namespace Gaselia.Gpao.SapAddon.Forms
             const int bgRightStep = 14;
             int y = top;
 
-            // Socle commun + 10 champs Conditionnement (point 3)
-            PlaceHeader(form, createMissing, p, "hBgCm", "| Socle commun & suivi conditionnement", col1, y);
+            // V3 Section 2.3 : séparation en deux blocs distincts (Socle commun + Suivi du conditionnement)
+            PlaceHeader(form, createMissing, p, "hBgCm", "| Socle commun", col1, y);
             y += RowStep;
-            y = PlaceCommonBaseBlock(form, createMissing, p, "Bg", ProductionUnitType.Bg, col1, col2, y, includeHeader: false);
+            y = PlaceCommonBaseBlock(form, createMissing, p, "Bg", ProductionUnitType.Bg, col1, col2, y, includeHeader: false, rowStep: bgRightStep);
+
+            PlaceHeader(form, createMissing, p, "hBgCnd", "| Suivi du conditionnement", col1, y);
+            y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lBgCadO", "tBgCadO", "Cadence Opératoire", "U_GAS_CADENCE_OP", col1, y);
             PlaceEdit(form, createMissing, p, "lBgMoulF", "tBgMoulF", "Nb Moule Fonctionnel", "U_GAS_NB_MOULES", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgVanF", "tBgVanF", "Nb Vanne Fonctionnelle", "U_GAS_NB_VANNES", col1, y);
             PlaceEdit(form, createMissing, p, "lBgPrfCh", "tBgPrfCh", "Préforme chargée", "U_GAS_PREF_CHARG", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgPrfSf", "tBgPrfSf", "Préforme Soufflée", "U_GAS_PREF_SOUF", col1, y);
             PlaceEdit(form, createMissing, p, "lBgPrfCn", "tBgPrfCn", "Préforme Conso. Compteur", "U_GAS_PREF_CONSO", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgBtlS", "tBgBtlS", "Bouteille Soutirée", "U_GAS_BTLE_SOUT", col1, y);
             PlaceEdit(form, createMissing, p, "lBgBlcP", "tBgBlcP", "Blocage Produit (Pack)", "U_GAS_BLOCAGE_PK", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgTotCf", "tBgTotCf", "Total Conforme (Pack)", "U_GAS_TOT_CONF_PK", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgEcrP", "tBgEcrP", "Écart conditionnement (Pack)", "U_GAS_ECART_PK", col2, y, readOnly: true);
-            y += RowStep + SectionGap;
+            y += bgRightStep + SectionGap;
 
             // Identification du quart + Paramètres de ligne
             PlaceHeader(form, createMissing, p, "hBg1", "| Identification du quart & paramètres ligne", col1, y);
@@ -716,27 +731,27 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             PlaceEdit(form, createMissing, p, "lBgLig", "tBgLig", "Ligne", "U_GAS_BG_LIGNE", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgFmt", "tBgFmt", "Format", "U_GAS_BG_FORMAT", col2, y, readOnly: true);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgJour", "tBgJour", "Jour", "U_GAS_BG_JOUR", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgPrfT", "tBgPrfT", "Type de préforme", "U_GAS_BG_PREF_TYP", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
-            PlaceEdit(form, createMissing, p, "lBgCode", "tBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, y);
+            PlaceEdit(form, createMissing, p, "lBgCode", "tBgCode", "Code Production", "U_GAS_BG_CODE_PRD", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgBchT", "tBgBchT", "Type de bouchon", "U_GAS_BG_BOUC_TYP", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgProd", "tBgProd", "Produit", "U_GAS_BG_PRODUIT", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgLot", "tBgLot", "N° de Lot", "U_GAS_BG_LOT", col2, y);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgCad", "tBgCad", "Cadence (btle/h)", "U_GAS_BG_CADENCE", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgMoul", "tBgMoul", "Nombre de moules", "U_GAS_BG_MOULES", col2, y, readOnly: true);
-            y += RowStep;
+            y += bgRightStep;
 
             PlaceEdit(form, createMissing, p, "lBgVan", "tBgVan", "Nombre de vannes", "U_GAS_BG_VANNES", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lBgCont", "tBgCont", "Contenu net (ml)", "U_GAS_BG_CONT_ML", col2, y, readOnly: true);
-            y += RowStep + SectionGap;
+            y += bgRightStep + SectionGap;
 
             PlaceHeader(form, createMissing, p, "hBg4", "| Réalisation & déchets (Kg)", col1, y);
             y += RowStep;
@@ -756,7 +771,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lBgDecC", "tBgDecC", "Déchet Bouchons (Kg)", "U_GAS_BG_DEC_BOUC", col1, y);
             PlaceEdit(form, createMissing, p, "lBgDecB", "tBgDecB", "Déchet Bouteilles vides (Kg)", "U_GAS_BG_DEC_BVID", col2, y);
 
-            // Colonne droite : Consommation MP + Interférences + Bloc Temps & TRS/TRG complet
+            // Colonne droite : Consommation MP + Interférences (7 colonnes, sans N° GMAO) + Bloc Temps & TRS/TRG complet
             int ry = top;
             PlaceHeader(form, createMissing, p, "hBg5", "| Consommation de matières premières", col3, ry);
             ry += RowStep;
@@ -780,7 +795,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceHeader(form, createMissing, p, "hBg2", "| Tableau des interférences — multi-lignes", col3, ry);
             ry += RowStep;
             int mtxH = Math.Max(54, areaHeight - 280);
-            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntBg", "mIntBg", col3, ry, mtxH, rightWidth);
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntBg", "mIntBg", col3, ry, mtxH, rightWidth, includeGmao: false);
             ry += SectionGap;
 
             PlaceFullTrsBlock(form, createMissing, p, "Bg", col3, col3 + ColGap, ry, bgRightStep);
@@ -792,29 +807,19 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int y = PlaceCommonBaseBlock(form, createMissing, p, "Sir", ProductionUnitType.Siroperie, col1, col2, top);
             y += SectionGap;
 
+            // V3 Section 2.3 & 4.1 : retrait Type de sirop, Technicien, Équipe fab., Quart fab. ; ajout Nb cuves + Volume fabriqué (L)
             PlaceHeader(form, createMissing, p, "hSi1", "| Identification de la préparation", col1, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lSiCuve", "tSiCuve", "N° de cuve", "U_GAS_SI_CUVE", col1, y);
+            PlaceEdit(form, createMissing, p, "lSiCuve", "tSiCuve", "N° de cuve", "U_GAS_SI_CUVE", col1, y, readOnly: true);
             PlaceEdit(form, createMissing, p, "lSiLot", "tSiLot", "N° de lot sirop", "U_GAS_SI_LOT", col2, y);
             y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lSiProd", "tSiProd", "Produit", "U_GAS_SI_PRODUIT", col1, y, readOnly: true);
-            var cmbType = PlaceCombo(form, createMissing, p, "lSiType", "cSiType", "Type de sirop", "U_GAS_SI_TYPE", col2, y);
-            if (createMissing && cmbType != null)
-            {
-                cmbType.ValidValues.Add("SIMPLE", "Simple");
-                cmbType.ValidValues.Add("COMPOSE", "Composé");
-            }
+            PlaceEdit(form, createMissing, p, "lSiNbU", "tSiNbU", "Nb cuves fabriquées", "U_GAS_SI_NB_UNIT", col2, y);
             y += RowStep;
 
-            PlaceEdit(form, createMissing, p, "lSiTech", "tSiTech", "Technicien", "U_GAS_SI_TECH", col1, y);
-            PlaceEdit(form, createMissing, p, "lSiEq", "tSiEq", "Équipe fabrication", "U_GAS_SI_EQUIPE", col2, y);
-            y += RowStep;
-
-            var cmbSiQ = PlaceCombo(form, createMissing, p, "lSiQrt", "cSiQrt", "Quart fabrication", "U_GAS_SI_QUART", col1, y);
-            if (createMissing && cmbSiQ != null) PopulateShiftCombo(cmbSiQ, ProductionUnitType.Siroperie);
-            PlaceEdit(form, createMissing, p, "lSiNbU", "tSiNbU", "Nb unités fabriquées", "U_GAS_SI_NB_UNIT", col2, y);
+            PlaceEdit(form, createMissing, p, "lSiVolFb", "tSiVolFb", "Volume fabriqué (L)", "U_GAS_SI_VOL_FAB", col1, y, readOnly: true);
             y += RowStep;
 
             PlaceEdit(form, createMissing, p, "lSiHFD", "tSiHFD", "Début fabrication", "U_GAS_SI_H_FAB_D", col1, y);
@@ -858,7 +863,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             PlaceEdit(form, createMissing, p, "lSiVolF", "tSiVolF", "Volume sirop fini (L)", "U_GAS_SI_VOL_FIN", col1, y);
             PlaceEdit(form, createMissing, p, "lSiPert", "tSiPert", "Pertes et purges (L)", "U_GAS_SI_PERTES", col2, y);
 
-            // Colonne droite : Matières premières + Interférences + Bloc Temps & TRS/TRG complet
+            // Colonne droite : Matières premières + Interférences (7 colonnes, sans N° GMAO) + Bloc Temps & TRS/TRG complet
             int ry = top;
             const int bgRightStep = 14;
             int eachMtxH = Math.Max(50, (areaHeight - 230) / 2);
@@ -869,7 +874,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
             PlaceHeader(form, createMissing, p, "hSi5", "| Tableau des interférences — multi-lignes", col3, ry);
             ry += RowStep;
-            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntSir", "mIntSir", col3, ry, eachMtxH, rightWidth);
+            ry = PlaceInterferenceMatrix(form, createMissing, p, "bIntSir", "mIntSir", col3, ry, eachMtxH, rightWidth, includeGmao: false);
             ry += SectionGap;
 
             PlaceFullTrsBlock(form, createMissing, p, "Sir", col3, col3 + ColGap, ry, bgRightStep);
@@ -1382,6 +1387,12 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 chefName = _repository.GetTeamLeaderName(chefCode) ?? string.Empty;
             }
 
+            if (!session.ParametersLoaded && _repository != null)
+            {
+                session.Parameters = _repository.GetParameters();
+                session.ParametersLoaded = true;
+            }
+
             return new ProductionTrackingDocument
             {
                 DocNum = ParseInt(ds.GetValue("DocNum", 0)),
@@ -1390,6 +1401,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 ProductionOrder = ofRef,
                 Line = lineRef,
                 Item = itemRef,
+                Parameters = session.Parameters ?? new GpaoParameters(),
                 Common = new CommonTrackingData
                 {
                     Team = ds.GetValue("U_GAS_EQUIPE", 0)?.Trim(),
@@ -1543,10 +1555,16 @@ namespace Gaselia.Gpao.SapAddon.Forms
             ds.SetValue("U_GAS_BG_TOT_PK", 0, doc.Bg.TotalPacks.ToString(CultureInfo.InvariantCulture));
 
             // Siroperie
+            if (!string.IsNullOrEmpty(doc.Siroperie.TankNumber))
+                ds.SetValue("U_GAS_SI_CUVE", 0, doc.Siroperie.TankNumber);
             if (!string.IsNullOrEmpty(doc.Siroperie.ProductName))
                 ds.SetValue("U_GAS_SI_PRODUIT", 0, doc.Siroperie.ProductName);
             if (doc.Siroperie.FinishedSyrupProducedVolumeL.HasValue)
-                ds.SetValue("U_GAS_SI_VOL_FIN", 0, doc.Siroperie.FinishedSyrupProducedVolumeL.Value.ToString(CultureInfo.InvariantCulture));
+            {
+                string volStr = doc.Siroperie.FinishedSyrupProducedVolumeL.Value.ToString(CultureInfo.InvariantCulture);
+                ds.SetValue("U_GAS_SI_VOL_FIN", 0, volStr);
+                ds.SetValue("U_GAS_SI_VOL_FAB", 0, volStr);
+            }
 
             // TRS / TRG
             ds.SetValue("U_GAS_TPS_OUV", 0, trs.OpeningTimeMin.ToString(CultureInfo.InvariantCulture));
@@ -1810,14 +1828,14 @@ namespace Gaselia.Gpao.SapAddon.Forms
             return combo;
         }
 
-        private static int PlaceInterferenceMatrix(Form form, bool createMissing, int pane, string btnUid, string mtxUid, int left, int top, int height, int width)
+        private static int PlaceInterferenceMatrix(Form form, bool createMissing, int pane, string btnUid, string mtxUid, int left, int top, int height, int width, bool includeGmao = true)
         {
             if (_batchItemsXml != null)
             {
-                int libW = Math.Max(150, width - 500);
+                int libW = Math.Max(150, width - (includeGmao ? 500 : 415));
                 if (createMissing)
                 {
-                    _postBatchActions?.Add(() => PlaceInterferenceMatrix(form, true, pane, btnUid, mtxUid, left, top, height, width));
+                    _postBatchActions?.Add(() => PlaceInterferenceMatrix(form, true, pane, btnUid, mtxUid, left, top, height, width, includeGmao));
                 }
                 else
                 {
@@ -1838,7 +1856,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 EnsureUserDataSource(form, "udIntCat", BoDataType.dt_SHORT_TEXT, 25);
                 EnsureUserDataSource(form, "udIntLib", BoDataType.dt_SHORT_TEXT, 254);
                 EnsureUserDataSource(form, "udIntDur", BoDataType.dt_QUANTITY, 15);
-                EnsureUserDataSource(form, "udIntGmao", BoDataType.dt_SHORT_TEXT, 30);
+                if (includeGmao) EnsureUserDataSource(form, "udIntGmao", BoDataType.dt_SHORT_TEXT, 30);
 
                 btn = form.Items.Add(btnUid, BoFormItemTypes.it_BUTTON);
                 btn.FromPane = pane;
@@ -1866,7 +1884,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             mtxItem.Height = height;
 
             var mtx = (Matrix)mtxItem.Specific;
-            int libWidth = Math.Max(150, width - 500);
+            int libWidth = Math.Max(150, width - (includeGmao ? 500 : 415));
             if (createMissing)
             {
                 AddMatrixCol(mtx, "colLine", "#", 25, "udIntLine", BoFormItemTypes.it_EDIT, editable: false);
@@ -1882,7 +1900,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 catCol.ValidValues.Add("6", "Manque matière");
                 AddMatrixCol(mtx, "colLib", "Libellé", libWidth, "udIntLib", BoFormItemTypes.it_EDIT, editable: true);
                 AddMatrixCol(mtx, "colDur", "Durée", 55, "udIntDur", BoFormItemTypes.it_EDIT, editable: false);
-                AddMatrixCol(mtx, "colGmao", "N° GMAO", 85, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
+                if (includeGmao)
+                    AddMatrixCol(mtx, "colGmao", "N° GMAO", 85, "udIntGmao", BoFormItemTypes.it_EDIT, editable: true);
             }
             else
             {
@@ -2004,7 +2023,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             form.DataSources.UserDataSources.Item("udIntCat").Value = "2";
             form.DataSources.UserDataSources.Item("udIntLib").Value = string.Empty;
             form.DataSources.UserDataSources.Item("udIntDur").Value = "0";
-            form.DataSources.UserDataSources.Item("udIntGmao").Value = string.Empty;
+            try { form.DataSources.UserDataSources.Item("udIntGmao").Value = string.Empty; } catch { }
             mtx.AddRow();
         }
 
@@ -2076,7 +2095,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     string fin = ((EditText)mtx.Columns.Item("colFin").Cells.Item(i).Specific).Value?.Trim();
                     string catRaw = ((ComboBox)mtx.Columns.Item("colCat").Cells.Item(i).Specific).Selected?.Value ?? "2";
                     string lib = ((EditText)mtx.Columns.Item("colLib").Cells.Item(i).Specific).Value?.Trim() ?? string.Empty;
-                    string gmao = ((EditText)mtx.Columns.Item("colGmao").Cells.Item(i).Specific).Value?.Trim() ?? string.Empty;
+                    string gmao = string.Empty;
+                    try { gmao = ((EditText)mtx.Columns.Item("colGmao").Cells.Item(i).Specific).Value?.Trim() ?? string.Empty; } catch { }
 
                     if (string.IsNullOrEmpty(mach) && string.IsNullOrEmpty(lib)) continue;
 
@@ -2165,7 +2185,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
                         form.DataSources.UserDataSources.Item("udIntCat").Value = ((int)row.Category).ToString(CultureInfo.InvariantCulture);
                         form.DataSources.UserDataSources.Item("udIntLib").Value = row.Label;
                         form.DataSources.UserDataSources.Item("udIntDur").Value = row.DurationMinutes.ToString("0.##", CultureInfo.InvariantCulture);
-                        form.DataSources.UserDataSources.Item("udIntGmao").Value = row.GmaoCallNumber;
+                        try { form.DataSources.UserDataSources.Item("udIntGmao").Value = row.GmaoCallNumber; } catch { }
                         mtxInt.AddRow();
                     }
                 }

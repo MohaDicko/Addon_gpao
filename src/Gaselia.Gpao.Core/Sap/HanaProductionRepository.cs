@@ -99,6 +99,13 @@ SELECT TOP 1
         WHERE W1.""DocEntry"" = T0.""DocEntry"" AND {preformPredicate}
     ), '') AS ""PreformItemName"",
     IFNULL((
+        SELECT SUM(IFNULL(H.""U_GAS_PREF_CHARG"", 0))
+        FROM ""OIGN"" H
+        INNER JOIN ""IGN1"" L ON L.""DocEntry"" = H.""DocEntry""
+        WHERE L.""BaseEntry"" = T0.""DocEntry""
+          AND L.""BaseType"" = 202
+    ), 0) AS ""AlreadyLoadedPreformsOnOrder"",
+    IFNULL((
         SELECT MAX(I2.""ItemName"")
         FROM ""WOR1"" W2
         INNER JOIN ""OITM"" I2 ON I2.""ItemCode"" = W2.""ItemCode""
@@ -144,6 +151,7 @@ ORDER BY T0.""DocEntry"" DESC";
                 PreformItemName = Convert.ToString(r["PreformItemName"])?.Trim() ?? string.Empty,
                 CapItemName = Convert.ToString(r["CapItemName"])?.Trim() ?? string.Empty,
                 PlannedPreformsQty = plannedPreforms,
+                AlreadyLoadedPreformsOnOrder = ToDecimal(r["AlreadyLoadedPreformsOnOrder"]),
                 BomPreformsForReceiptQty = bomCeiling,
                 OpenDate = ToNullableDate(r["OpenDate"]),
                 OpenTime = ToNullableTime(r["OpenTime"]),
@@ -220,6 +228,7 @@ ORDER BY ""DocEntry"" DESC";
                     {
                         Code = Convert.ToString(r["Code"])?.Trim() ?? string.Empty,
                         Name = Convert.ToString(r["Name"])?.Trim() ?? string.Empty,
+                        RawLineType = Convert.ToString(r["UnitType"])?.Trim().ToUpperInvariant() ?? string.Empty,
                         UnitType = ParseUnitType(Convert.ToString(r["UnitType"])),
                         NominalCadence = ToDecimal(r["NominalCadence"]),
                         NominalMolds = ToInt(r["NominalMolds"]),
@@ -271,6 +280,7 @@ WHERE ""Code"" = '{safeCode}'";
                     {
                         Code = ofSnapshot.LineCode,
                         Name = ofSnapshot.LineDescription,
+                        RawLineType = (ofSnapshot.LineType ?? string.Empty).Trim().ToUpperInvariant(),
                         UnitType = ParseUnitType(ofSnapshot.LineType)
                     };
                 }
@@ -278,7 +288,11 @@ WHERE ""Code"" = '{safeCode}'";
                 {
                     if (!string.IsNullOrWhiteSpace(ofSnapshot.LineCode)) line.Code = ofSnapshot.LineCode;
                     if (!string.IsNullOrWhiteSpace(ofSnapshot.LineDescription)) line.Name = ofSnapshot.LineDescription;
-                    if (!string.IsNullOrWhiteSpace(ofSnapshot.LineType)) line.UnitType = ParseUnitType(ofSnapshot.LineType);
+                    if (!string.IsNullOrWhiteSpace(ofSnapshot.LineType))
+                    {
+                        line.RawLineType = ofSnapshot.LineType.Trim().ToUpperInvariant();
+                        line.UnitType = ParseUnitType(ofSnapshot.LineType);
+                    }
                 }
 
                 if (ofSnapshot.NominalCadence > 0m) line.NominalCadence = ofSnapshot.NominalCadence;
@@ -575,6 +589,102 @@ ORDER BY ""U_LINE_NUM""";
             return rows;
         }
 
+        /// <summary>
+        /// Charge la table de paramètres GPAO (@GAS_PARAM) pour rendre les seuils, tolérances et blocages
+        /// paramétrables directement dans SAP B1 (Chapitre 2.1 & réunion du 24/12/2026).
+        /// </summary>
+        public GpaoParameters GetParameters()
+        {
+            var p = new GpaoParameters();
+            string sql = @"SELECT ""Code"", IFNULL(""U_VALEUR"", '') AS ""Val"" FROM ""@GAS_PARAM""";
+            foreach (var r in SafeQuery(sql))
+            {
+                string code = (Convert.ToString(r["Code"]) ?? string.Empty).Trim().ToUpperInvariant();
+                string val = (Convert.ToString(r["Val"]) ?? string.Empty).Trim().ToUpperInvariant();
+                if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(val)) continue;
+
+                switch (code)
+                {
+                    case "BG_BLOQ_CADENCE": p.BlockCadenceOverNominal = val != "NON" && val != "N" && val != "0" && val != "FALSE"; break;
+                    case "BG_BLOQ_MOULE_VANNE": p.BlockMoldsValvesOverNominal = val != "NON" && val != "N" && val != "0" && val != "FALSE"; break;
+                    case "BG_TOL_PREF_PCT": p.PreformLossTolerancePercent = ToDecimal(val); break;
+                    case "BG_BLOQ_PERTE_QUAL": p.IncludeBlockedPacksInQualityLoss = val == "OUI" || val == "Y" || val == "1" || val == "TRUE"; break;
+                    case "BG_SEUIL_ECART_PK": p.BgPackagingVarianceAlertThreshold = ToDecimal(val); break;
+                    case "BG_TOL_MP_PCT": p.BgMaterialTolerancePercent = ToDecimal(val); break;
+                    case "CO2_PERTE_QUAL": p.IncludeCo2VarianceInQualityLoss = val != "NON" && val != "N" && val != "0" && val != "FALSE"; break;
+                    case "CO2_SEUIL_PERTE_KG": p.Co2LossAlertThresholdKg = ToDecimal(val); break;
+                    case "LOT_PERIME_MODE": p.BlockExpiredBatch = val == "BLOCAGE" || val == "BLOQUANT" || val == "OUI"; break;
+                    case "SI_TOL_MP_PCT": p.SiroperieMaterialTolerancePercent = ToDecimal(val); break;
+                }
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// RG-BG-02 / RG-SI-02 / RG-PL-02 / RG-CO-02 : Vérifie si une entrée en stock existe déjà
+        /// pour la même combinaison (Ligne, Date, Quart, OP).
+        /// </summary>
+        public bool HasDuplicateShiftEntry(string lineCode, DateTime docDate, ShiftType shift, int orderDocEntry, int excludeOignDocEntry = 0)
+        {
+            if (orderDocEntry <= 0) return false;
+            string safeLine = EscapeHanaString(lineCode);
+            string dateStr = docDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+            int shiftInt = (int)shift;
+
+            string sql = $@"
+SELECT COUNT(*) AS ""Cnt""
+FROM ""OIGN"" H
+INNER JOIN ""IGN1"" L ON L.""DocEntry"" = H.""DocEntry""
+WHERE L.""BaseEntry"" = {orderDocEntry}
+  AND L.""BaseType"" = 202
+  AND IFNULL(H.""U_GAS_QUART"", 0) = {shiftInt}
+  AND TO_VARCHAR(H.""DocDate"", 'YYYYMMDD') = '{dateStr}'
+  AND ('' = '{safeLine}' OR IFNULL(H.""U_GAS_BG_LIGNE"", '') = '{safeLine}')
+  AND H.""DocEntry"" <> {excludeOignDocEntry}";
+
+            var rows = SafeQuery(sql);
+            return rows.Count > 0 && ToInt(rows[0]["Cnt"]) > 0;
+        }
+
+        /// <summary>
+        /// RG-BG-48 / RG-SI-43 / RG-PL-27 / RG-CO-16 : Liste des machines rattachées à la ligne (OINS / @GAS_MACHINE)
+        /// + « Ligne entière » pour les pauses et manques matière.
+        /// </summary>
+        public List<string> GetMachinesForLine(string lineCode, ProductionUnitType unitType)
+        {
+            var result = new List<string> { "Ligne entière" };
+            string safeLine = EscapeHanaString(lineCode);
+
+            if (!string.IsNullOrEmpty(safeLine))
+            {
+                // Équipements SAP (OINS) rattachés à la ligne si renseignés
+                string oinsSql = $@"
+SELECT DISTINCT TRIM(IFNULL(""street"", IFNULL(""itemName"", ''))) AS ""Mach""
+FROM ""OINS""
+WHERE IFNULL(""street"", '') <> ''
+  AND (UPPER(IFNULL(""street"", '')) LIKE '%{safeLine.ToUpperInvariant()}%' OR UPPER(IFNULL(""internalSN"", '')) LIKE '%{safeLine.ToUpperInvariant()}%')";
+                foreach (var r in SafeQuery(oinsSql))
+                {
+                    string m = Convert.ToString(r["Mach"])?.Trim();
+                    if (!string.IsNullOrEmpty(m) && !result.Contains(m, StringComparer.OrdinalIgnoreCase))
+                        result.Add(m);
+                }
+            }
+
+            if (result.Count == 1)
+            {
+                string[] defaults = unitType == ProductionUnitType.Co2
+                    ? new[] { "Compresseur CO2", "Sécheur", "Groupe froid" }
+                    : unitType == ProductionUnitType.Siroperie
+                        ? new[] { "Fondeur", "Pasteurisateur", "Cuve mélange", "Pompe transfert" }
+                        : unitType == ProductionUnitType.Plasturgie
+                            ? new[] { "Presse injection", "Sécheur matière", "Convoyeur", "Refroidisseur" }
+                            : new[] { "Souffleuse", "Remplisseuse", "Boucheuse", "Étiqueteuse", "Codeur", "Fardeleuse", "Palettiseur", "Convoyeurs" };
+                result.AddRange(defaults);
+            }
+            return result;
+        }
+
         public static ProductionUnitType ParseUnitType(string raw)
         {
             switch ((raw ?? string.Empty).Trim().ToUpperInvariant())
@@ -582,6 +692,10 @@ ORDER BY ""U_LINE_NUM""";
                 case "BG":
                 case "BOISSON GAZEUSE":
                 case "BOISSONS GAZEUSES":
+                case "EAU":
+                case "EAU MINERALE":
+                case "EAU MINÉRALE":
+                case "JUS":
                     return ProductionUnitType.Bg;
                 case "CO2":
                 case "CO₂":

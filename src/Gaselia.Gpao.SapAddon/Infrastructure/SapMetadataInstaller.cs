@@ -27,12 +27,17 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             _onProgress?.Invoke("GPAO : vérification du schéma UDT/UDF...");
             LoadExistingMetadata();
             // 1. Tables utilisateurs (UDT)
+            CreateTable("GAS_PARAM", "GPAO - Paramètres & Seuils", BoUTBTableType.bott_NoObject);
             CreateTable("GAS_LIGNE_PROD", "GPAO - Lignes de production", BoUTBTableType.bott_NoObject);
             CreateTable("GAS_LIGNE_OP", "GPAO - Horaires quarts (Ligne OP)", BoUTBTableType.bott_NoObjectAutoIncrement);
             CreateTable("GAS_INTERF_CAT", "GPAO - Catégories interférences", BoUTBTableType.bott_NoObject);
             CreateTable("GAS_MACHINE", "GPAO - Référentiel machines", BoUTBTableType.bott_NoObject);
             CreateTable("GAS_SP_INTERF", "GPAO - Interférences production", BoUTBTableType.bott_NoObjectAutoIncrement);
             CreateTable("GAS_SP_SIROP_MP", "GPAO - MP Siroperie traçabilité", BoUTBTableType.bott_NoObjectAutoIncrement);
+
+            // 1b. Champs UDT @GAS_PARAM (Paramétrage des blocages, seuils et tolérances — V3 Chap. 2.1)
+            CreateField("@GAS_PARAM", "VALEUR", "Valeur paramètre", BoFieldTypes.db_Alpha, 50);
+            CreateField("@GAS_PARAM", "COMMENT", "Description / règle", BoFieldTypes.db_Alpha, 200);
 
             // 2. Champs UDT @GAS_LIGNE_PROD (RG-SP-19)
             CreateField("@GAS_LIGNE_PROD", "UNIT_TYPE", "Unité de production", BoFieldTypes.db_Alpha, 20);
@@ -90,6 +95,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             // 7. Champs sur OIGN (Entrée en stock des produits fabriqués — Socle commun + Unités + TRS/TRG)
             _onProgress?.Invoke("GPAO : vérification/création des champs OIGN...");
             CreateOignFields();
+            SeedDefaultParameters();
             SeedDefaultShiftSchedules();
         }
 
@@ -181,7 +187,8 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             CreateField("OIGN", "GAS_SI_EQUIPE", "Siroperie Équipe fabrication", BoFieldTypes.db_Alpha, 30);
             CreateField("OIGN", "GAS_SI_QUART", "Siroperie Quart fabrication", BoFieldTypes.db_Numeric, 2);
             CreateField("OIGN", "GAS_SI_TECH", "Siroperie Technicien", BoFieldTypes.db_Alpha, 60);
-            CreateField("OIGN", "GAS_SI_NB_UNIT", "Siroperie Nb unités fabriquées", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_NB_UNIT", "Siroperie Nb cuves fabriquées", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
+            CreateField("OIGN", "GAS_SI_VOL_FAB", "Siroperie Volume fabriqué (L)", BoFieldTypes.db_Float, 0, BoFldSubTypes.st_Quantity);
             CreateField("OIGN", "GAS_SI_H_FAB_D", "Siroperie Début fabrication", BoFieldTypes.db_Alpha, 5);
             CreateField("OIGN", "GAS_SI_H_FAB_F", "Siroperie Fin fabrication", BoFieldTypes.db_Alpha, 5);
             CreateField("OIGN", "GAS_SI_H_PAS_D", "Siroperie Début pasteurisation", BoFieldTypes.db_Alpha, 5);
@@ -246,7 +253,7 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
                     rs.MoveNext();
                 }
 
-                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD"" WHERE ""TableID"" IN ('OIGN','OWOR','OITM','@GAS_LIGNE_PROD','@GAS_LIGNE_OP','@GAS_INTERF_CAT','@GAS_MACHINE','@GAS_SP_INTERF','@GAS_SP_SIROP_MP') AND (""AliasID"" LIKE 'GAS_%' OR ""TableID"" LIKE '@GAS_%')");
+                rs.DoQuery(@"SELECT ""TableID"", ""AliasID"" FROM ""CUFD"" WHERE ""TableID"" IN ('OIGN','OWOR','OITM','@GAS_PARAM','@GAS_LIGNE_PROD','@GAS_LIGNE_OP','@GAS_INTERF_CAT','@GAS_MACHINE','@GAS_SP_INTERF','@GAS_SP_SIROP_MP') AND (""AliasID"" LIKE 'GAS_%' OR ""TableID"" LIKE '@GAS_%')");
                 while (!rs.EoF)
                 {
                     string tid = Convert.ToString(rs.Fields.Item(0).Value)?.Trim();
@@ -349,6 +356,42 @@ namespace Gaselia.Gpao.SapAddon.Infrastructure
             finally
             {
                 Marshal.ReleaseComObject(rs);
+            }
+        }
+
+        private void SeedDefaultParameters()
+        {
+            var defaults = new (string Code, string Name, string Val, string Comment)[]
+            {
+                ("BG_BLOQ_CADENCE", "BG Blocage cadence", "OUI", "RG-BG-09 : OUI=bloquant si cadence opératoire > nominale, NON=alerte"),
+                ("BG_BLOQ_MOULE_VANNE", "BG Blocage moules/vannes", "OUI", "RG-BG-10/11 : OUI=bloquant si moules ou vannes > nominal, NON=alerte"),
+                ("BG_TOL_PREF_PCT", "BG Tolérance préformes %", "5", "RG-BG-12 : Tolérance % de perte au-dessus de Qté Contenu x nomenclature"),
+                ("BG_BLOQ_PERTE_QUAL", "BG Packs bloqués perte qual", "NON", "RG-BG-63/67 : OUI=packs bloqués comptés en perte qualité"),
+                ("BG_SEUIL_ECART_PK", "BG Seuil écart cond. (pk)", "50", "RG-BG-18 : Seuil alerte écart de conditionnement en packs"),
+                ("BG_TOL_MP_PCT", "BG Tolérance MP %", "10", "RG-BG-43..46 : Tolérance % écart conso CO2, films, colle"),
+                ("CO2_PERTE_QUAL", "CO2 Écart en perte qualité", "OUI", "RG-CO-31 : OUI=écart CO2 compté en perte qualité"),
+                ("CO2_SEUIL_PERTE_KG", "CO2 Seuil perte (kg)", "10", "RG-CO-14 : Seuil alerte perte CO2 en kg"),
+                ("LOT_PERIME_MODE", "Mode lot périmé", "ALERTE", "RG-SI-41/RG-PL-15 : ALERTE ou BLOCAGE"),
+                ("SI_TOL_MP_PCT", "Siroperie Tolérance MP %", "10", "RG-SI-38 : Tolérance % conso matières premières")
+            };
+
+            var ut = _company.UserTables.Item("GAS_PARAM");
+            try
+            {
+                foreach (var p in defaults)
+                {
+                    if (ut.GetByKey(p.Code)) continue;
+                    ut.Code = p.Code;
+                    ut.Name = Truncate(p.Name, 30);
+                    ut.UserFields.Fields.Item("U_VALEUR").Value = p.Val;
+                    ut.UserFields.Fields.Item("U_COMMENT").Value = p.Comment;
+                    ut.Add();
+                }
+            }
+            catch { }
+            finally
+            {
+                Marshal.ReleaseComObject(ut);
             }
         }
 

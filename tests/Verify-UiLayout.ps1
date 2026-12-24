@@ -148,7 +148,7 @@ foreach ($tm in $tabMethods) {
             Add-Rect $pane $lUid $lx $ty $LabelWidth 14
             Add-Rect $pane $tUid ($lx + $EditOffset) $ty $EditWidth 14
         }
-        elseif ($line -match '(?:ry\s*=\s*)?PlaceInterferenceMatrix\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^,]+),\s*([^\)]+)\)') {
+        elseif ($line -match '(?:ry\s*=\s*)?PlaceInterferenceMatrix\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*includeGmao:\s*(?:true|false))?\)') {
             $bUid = $Matches[1]; $mUid = $Matches[2]
             $lx = Eval-Expr $Matches[3]; $ty = Eval-Expr $Matches[4]; $mh = Eval-Expr $Matches[5]; $mw = Eval-Expr $Matches[6]
             if ($mh -lt 50) { $errors.Add("Matrix height < 50px (SAP B1 min clamp risk) on ${pane}: $mUid height=$mh") }
@@ -163,34 +163,35 @@ foreach ($tm in $tabMethods) {
             Add-Rect $pane "mtxSiMp" $lx ($ty + 18) $mw $mh
             if ($line -match '^ry\s*=') { $vars["ry"] = $ty + 18 + $mh }
         }
-        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceCommonBaseBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*[^,]+,\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*includeHeader:\s*(true|false))?\)') {
+        elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceCommonBaseBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*[^,]+,\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*includeHeader:\s*(true|false))?(?:,\s*rowStep:\s*(RowStep|bgRightStep))?\)') {
             $assignVar = $Matches[1]; $pfx = $Matches[2]
             $c1 = Eval-Expr $Matches[3]; $c2 = Eval-Expr $Matches[4]; $ty = Eval-Expr $Matches[5]
             $incHdr = if ($Matches[6] -eq "false") { $false } else { $true }
+            $cbStep = if ($Matches[7] -eq "bgRightStep") { $vars["bgRightStep"] } else { $RowStep }
             if ($incHdr) {
                 Add-Rect $pane "hCm$pfx" $c1 $ty 300 15
-                $ty += $RowStep
+                $ty += $cbStep
             }
             Add-Rect $pane "lEq$pfx" $c1 $ty $LabelWidth 14
             Add-Rect $pane "cEq$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
             Add-Rect $pane "lQr$pfx" $c2 $ty $LabelWidth 14
             Add-Rect $pane "cQr$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
-            $ty += $RowStep
+            $ty += $cbStep
             Add-Rect $pane "lCE$pfx" $c1 $ty $LabelWidth 14
             Add-Rect $pane "tCE$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
             Add-Rect $pane "lNE$pfx" $c2 $ty $LabelWidth 14
             Add-Rect $pane "tNE$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
-            $ty += $RowStep
+            $ty += $cbStep
             Add-Rect $pane "lDD$pfx" $c1 $ty $LabelWidth 14
             Add-Rect $pane "tDD$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
             Add-Rect $pane "lHD$pfx" $c2 $ty $LabelWidth 14
             Add-Rect $pane "tHD$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
-            $ty += $RowStep
+            $ty += $cbStep
             Add-Rect $pane "lDF$pfx" $c1 $ty $LabelWidth 14
             Add-Rect $pane "tDF$pfx" ($c1 + $EditOffset) $ty $EditWidth 14
             Add-Rect $pane "lHF$pfx" $c2 $ty $LabelWidth 14
             Add-Rect $pane "tHF$pfx" ($c2 + $EditOffset) $ty $EditWidth 14
-            $ty += $RowStep
+            $ty += $cbStep
             if ($assignVar) { $vars[$assignVar] = $ty }
         }
         elseif ($line -match '(?:(y|ry)\s*=\s*)?PlaceFullTrsBlock\(form,\s*createMissing,\s*p,\s*"([^"]+)",\s*([^,]+),\s*([^,]+),\s*([^,\)]+)(?:,\s*bgRightStep)?\)') {

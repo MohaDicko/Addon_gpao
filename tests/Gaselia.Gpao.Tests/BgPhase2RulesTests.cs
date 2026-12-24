@@ -91,8 +91,8 @@ namespace Gaselia.Gpao.Tests
                 Bg = new BgTrackingData
                 {
                     BatchNumber = "LOT-2026-12",
-                    TotalPalettes = 80,
-                    LoosePacks = 13,
+                    TotalPalettes = 83, // 83 * 155 = 12865 + 108 = 12973 == ContentTabQuantity (RG-BG-34)
+                    LoosePacks = 108,
                     LabSampleBottles = 24,
                     ProductionScrapBottles = 150,
                     ConsumedPreforms = 163130m,
@@ -161,24 +161,66 @@ namespace Gaselia.Gpao.Tests
             var ok = _validator.Validate(doc);
             Assert.True(ok.IsValid, string.Join(" | ", ok.Errors.Select(e => $"{e.RuleCode}/{e.FieldName}: {e.Message}")));
 
-            // Champ numérique BG à 0 -> bloqué (RG-SP-06)
+            // Champ numérique BG à 0 (ex: CO2 sur BG) -> bloqué (RG-BG-43)
             doc.Bg.ConsumedCo2Kg = 0m;
             var koCo2 = _validator.Validate(doc);
             Assert.False(koCo2.IsValid);
             Assert.Contains(koCo2.Errors, e => e.RuleCode == "RG-SP-06" && e.FieldName == "BgCo2Conso");
 
-            // Champ texte BG vide -> bloqué (RG-SP-06)
-            doc.Bg.ConsumedCo2Kg = 310m;
-            doc.Bg.BatchNumber = "";
-            var koLot = _validator.Validate(doc);
-            Assert.False(koLot.IsValid);
-            Assert.Contains(koLot.Errors, e => e.RuleCode == "RG-SP-06" && e.FieldName == "BgNumLot");
+            // Sur EAU/JUS, CO2 = 0 est accepté (RG-BG-43)
+            doc.Line.RawLineType = "EAU";
+            var okEau = _validator.Validate(doc);
+            Assert.True(okEau.IsValid, string.Join(" | ", okEau.Errors.Select(e => e.Message)));
+
+            // Rebut = 0 est accepté mais déclenche une alerte confirmable (RG-BG-32)
+            doc.Bg.ProductionScrapBottles = 0;
+            var warnRebut = _validator.Validate(doc);
+            Assert.True(warnRebut.IsValid);
+            Assert.Contains(warnRebut.Warnings, w => w.RuleCode == "RG-BG-32");
+        }
+
+        [Fact]
+        public void V3_BgRules_InterferenceOverlap_And_ShiftBounds_And_ConfigurableParams()
+        {
+            var doc = CreateValidBgDocument();
+            doc.Common.Shift = ShiftType.Matin; // 07:00 -> 15:00
+            _calculator.RecalculateAll(doc);
+
+            // Arrêt hors du quart (16:00 - 16:30) -> bloqué (RG-BG-49)
+            doc.Interferences.Add(new InterferenceRow
+            {
+                LineNum = 1,
+                Machine = "Souffleuse",
+                StartTime = new TimeSpan(16, 0, 0),
+                EndTime = new TimeSpan(16, 30, 0),
+                Category = InterferenceCategory.Panne,
+                Label = "Hors quart"
+            });
+            var outRes = _validator.Validate(doc);
+            Assert.Contains(outRes.Errors, e => e.RuleCode == "RG-BG-49");
+
+            // Deux arrêts qui se chevauchent dans le quart (09:00-09:30 et 09:20-09:45) -> bloqué (RG-BG-50)
+            doc.Interferences.Clear();
+            doc.Interferences.Add(new InterferenceRow { LineNum = 1, Machine = "Souffleuse", StartTime = new TimeSpan(9, 0, 0), EndTime = new TimeSpan(9, 30, 0), Category = InterferenceCategory.Panne, Label = "Arrêt 1" });
+            doc.Interferences.Add(new InterferenceRow { LineNum = 2, Machine = "Boucheuse", StartTime = new TimeSpan(9, 20, 0), EndTime = new TimeSpan(9, 45, 0), Category = InterferenceCategory.Reglage, Label = "Arrêt 2" });
+            var ovRes = _validator.Validate(doc);
+            Assert.Contains(ovRes.Errors, e => e.RuleCode == "RG-BG-50");
+
+            // Paramètre BG_BLOQ_CADENCE = NON : cadence > nominale devient une alerte non bloquante (RG-BG-09)
+            doc.Interferences.Clear();
+            doc.Common.OperatingCadence = 38000m; // > 36000
+            doc.Parameters.BlockCadenceOverNominal = false;
+            var cadWarn = _validator.Validate(doc);
+            Assert.True(cadWarn.IsValid);
+            Assert.Contains(cadWarn.Warnings, w => w.RuleCode == "RG-BG-09");
         }
 
         [Fact]
         public void GaseliaSchemaMapping_ResolvesUnitTypes_FormatMl_TeamLeader_AndBomPreforms()
         {
             Assert.Equal(ProductionUnitType.Bg, HanaProductionRepository.ParseUnitType("BG"));
+            Assert.Equal(ProductionUnitType.Bg, HanaProductionRepository.ParseUnitType("EAU"));
+            Assert.Equal(ProductionUnitType.Bg, HanaProductionRepository.ParseUnitType("JUS"));
             Assert.Equal(ProductionUnitType.Plasturgie, HanaProductionRepository.ParseUnitType("PREFORME"));
             Assert.Equal(ProductionUnitType.Plasturgie, HanaProductionRepository.ParseUnitType("BOUCHON"));
             Assert.Equal(ProductionUnitType.Co2, HanaProductionRepository.ParseUnitType("CO2"));

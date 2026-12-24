@@ -222,6 +222,10 @@ namespace Gaselia.Gpao.Core.Services
         /// </summary>
         public void RecalculateSiroperie(ProductionTrackingDocument doc)
         {
+            if (!string.IsNullOrEmpty(doc.Line?.Name))
+            {
+                doc.Siroperie.TankNumber = doc.Line.Name;
+            }
             if (!string.IsNullOrEmpty(doc.Item?.ItemName))
             {
                 doc.Siroperie.ProductName = doc.Item.ItemName;
@@ -292,16 +296,20 @@ namespace Gaselia.Gpao.Core.Services
                 case ProductionUnitType.Bg:
                     int btlePerPack = ResolveBottlesPerPack(doc);
                     decimal totalPacks = doc.Bg.TotalPacks > 0 ? doc.Bg.TotalPacks : doc.ContentTabQuantity;
-                    goodQty = totalPacks * btlePerPack;
+                    decimal blockedBottles = (doc.Parameters?.IncludeBlockedPacksInQualityLoss ?? false)
+                        ? Math.Max(0m, doc.Common.BlockedProductPacks ?? 0m) * btlePerPack
+                        : 0m;
+                    goodQty = Math.Max(0m, (totalPacks * btlePerPack) - blockedBottles);
                     decimal scrap = doc.Bg.ProductionScrapBottles ?? 0;
                     decimal labSample = includeLabSampleInQualityLoss ? (doc.Bg.LabSampleBottles ?? 0) : 0;
-                    scrapAndSampleQty = scrap + labSample;
+                    scrapAndSampleQty = scrap + labSample + blockedBottles;
                     break;
 
                 case ProductionUnitType.Co2:
-                    // Slide 9 : CO2 = kg stockés
-                    goodQty = doc.Co2.StoredQty;
-                    scrapAndSampleQty = Math.Max(0m, doc.Co2.ProducedQty - doc.Co2.StoredQty);
+                    // Slide 9 / RG-CO-31 & RG-CO-35 : CO2 = kg stockés (ou produits si paramètre perte qualité = NON)
+                    bool co2LossAsQuality = doc.Parameters?.IncludeCo2VarianceInQualityLoss ?? true;
+                    goodQty = co2LossAsQuality ? doc.Co2.StoredQty : doc.Co2.ProducedQty;
+                    scrapAndSampleQty = co2LossAsQuality ? Math.Max(0m, doc.Co2.ProducedQty - doc.Co2.StoredQty) : 0m;
                     break;
 
                 case ProductionUnitType.Siroperie:

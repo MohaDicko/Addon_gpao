@@ -116,6 +116,23 @@ namespace Gaselia.Gpao.Core.Models
     }
 
     /// <summary>
+    /// Paramètres métier configurables dans @GAS_PARAM (Chapitre 2.1 & réunion du 24/12/2026).
+    /// </summary>
+    public class GpaoParameters
+    {
+        public bool BlockCadenceOverNominal { get; set; } = true;
+        public bool BlockMoldsValvesOverNominal { get; set; } = true;
+        public decimal PreformLossTolerancePercent { get; set; } = 5m;
+        public bool IncludeBlockedPacksInQualityLoss { get; set; } = false;
+        public decimal BgPackagingVarianceAlertThreshold { get; set; } = 50m;
+        public decimal BgMaterialTolerancePercent { get; set; } = 10m;
+        public bool IncludeCo2VarianceInQualityLoss { get; set; } = true;
+        public decimal Co2LossAlertThresholdKg { get; set; } = 10m;
+        public bool BlockExpiredBatch { get; set; } = false;
+        public decimal SiroperieMaterialTolerancePercent { get; set; } = 10m;
+    }
+
+    /// <summary>
     /// Résultat agrégé d'une validation de document.
     /// </summary>
     public class ValidationResult
@@ -123,6 +140,7 @@ namespace Gaselia.Gpao.Core.Models
         public List<ValidationError> Errors { get; } = new List<ValidationError>();
         public List<ValidationError> Warnings { get; } = new List<ValidationError>();
         public bool IsValid => Errors.Count == 0;
+        public bool HasWarnings => Warnings.Count > 0;
 
         public void AddError(string ruleCode, string fieldName, string message)
         {

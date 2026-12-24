@@ -44,7 +44,7 @@ namespace SAPbobsCOM
         void Disconnect();
     }
     public interface UserTables { UserTable Item(object index); }
-    public interface UserTable { UserFields UserFields { get; } int Add(); }
+    public interface UserTable { string Code { get; set; } string Name { get; set; } UserFields UserFields { get; } bool GetByKey(string key); int Add(); }
     public interface UserFields { Fields Fields { get; } }
     public interface Recordset { bool EoF { get; } Fields Fields { get; } void DoQuery(string queryStr); void MoveNext(); }
     public interface Fields { int Count { get; } Field Item(object index); }

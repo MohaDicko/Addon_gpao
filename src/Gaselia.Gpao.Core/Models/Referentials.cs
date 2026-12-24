@@ -21,6 +21,7 @@ namespace Gaselia.Gpao.Core.Models
     {
         public string Code { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
+        public string RawLineType { get; set; } = string.Empty;
         public ProductionUnitType UnitType { get; set; }
 
         /// <summary>Cadence nominale (btle/h pour BG/Conditionnement, kg/h pour CO2, pièces/h pour Plasturgie).</summary>
@@ -80,6 +81,9 @@ namespace Gaselia.Gpao.Core.Models
 
         /// <summary>Quantité de préformes théorique selon la nomenclature et la quantité à fabriquer du document.</summary>
         public decimal BomPreformsForReceiptQty { get; set; }
+
+        /// <summary>Quantité totale de préformes déjà chargées sur les quarts précédents du même OF (RG-BG-12).</summary>
+        public decimal AlreadyLoadedPreformsOnOrder { get; set; }
 
         /// <summary>Champs renommés/ajoutés sur OWOR (Slide 6).</summary>
         public DateTime? OpenDate { get; set; }

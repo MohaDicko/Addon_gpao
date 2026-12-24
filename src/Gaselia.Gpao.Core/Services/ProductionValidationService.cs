@@ -76,23 +76,63 @@ namespace Gaselia.Gpao.Core.Services
             {
                 result.AddError("RG-SP-06", "ChefEquipe", "Le champ Chef Équipe est obligatoire.");
             }
+            else if (string.IsNullOrWhiteSpace(doc.Common.TeamLeaderName))
+            {
+                result.AddError(
+                    "RG-BG-03",
+                    "ChefEquipe",
+                    $"Le code Chef Équipe « {doc.Common.TeamLeaderCode} » est inconnu dans le référentiel employés SAP (OHEM).");
+            }
 
             if (!doc.Common.Shift.HasValue)
             {
                 result.AddError("RG-SP-06", "Quart", "Le champ Quart est obligatoire.");
             }
-            else if (!visibility.AllowedShifts.Contains(doc.Common.Shift.Value))
+            else
             {
-                result.AddError(
-                    "RG-SP-11",
-                    "Quart",
-                    $"Le quart '{doc.Common.Shift.Value}' n'est pas autorisé pour l'unité {visibility.UnitType}.");
+                if (!visibility.AllowedShifts.Contains(doc.Common.Shift.Value))
+                {
+                    result.AddError(
+                        "RG-SP-11",
+                        "Quart",
+                        $"Le quart '{doc.Common.Shift.Value}' n'est pas autorisé pour l'unité {visibility.UnitType}.");
+                }
+                else if (doc.Line != null && doc.Line.ShiftSchedules != null && doc.Line.ShiftSchedules.Count > 0 &&
+                         (!doc.Common.StartTime.HasValue || !doc.Common.EndTime.HasValue))
+                {
+                    var sched = doc.Line.ShiftSchedules.FirstOrDefault(s => s.Shift == doc.Common.Shift.Value);
+                    if (sched == null)
+                    {
+                        result.AddError(
+                            "RG-BG-06",
+                            "HeureDebut",
+                            $"Les horaires du quart '{doc.Common.Shift.Value}' ne sont pas définis pour la ligne '{doc.Line.Code}'.");
+                    }
+                }
+
+                if (doc.DuplicateShiftDetected)
+                {
+                    result.AddWarning(
+                        "RG-BG-02",
+                        "Quart",
+                        "Une saisie existe déjà pour la même ligne, date, quart et OP. Confirmez-vous l'enregistrement ?");
+                }
             }
 
-            // Exception RG-SP-06 : Blocage Produit (Pack) accepte 0 et demeure facultatif, mais ne peut pas être négatif.
+            // Exception RG-SP-06 / RG-BG-16 : Blocage Produit (Pack) accepte 0 et demeure facultatif, mais ne peut pas être négatif ni dépasser Total Pack.
             if (doc.Common.BlockedProductPacks.HasValue && doc.Common.BlockedProductPacks.Value < 0m)
             {
                 result.AddError("RG-SP-06", "BlocageProduitPack", "Le champ Blocage Produit (Pack) ne peut pas être négatif.");
+            }
+            if (doc.Line?.UnitType == ProductionUnitType.Bg &&
+                doc.Common.BlockedProductPacks.HasValue &&
+                doc.Bg.TotalPacks > 0 &&
+                doc.Common.BlockedProductPacks.Value > doc.Bg.TotalPacks)
+            {
+                result.AddError(
+                    "RG-BG-16",
+                    "BlocageProduitPack",
+                    $"Le Blocage Produit ({doc.Common.BlockedProductPacks.Value} packs) ne peut pas dépasser Total Pack ({doc.Bg.TotalPacks} packs).");
             }
         }
 
@@ -111,41 +151,47 @@ namespace Gaselia.Gpao.Core.Services
             RequireStrictlyPositive(c.MeterConsumedPreforms, "PreformesConsoCompteur", "Préforme conso. compteur", result);
             RequireStrictlyPositive(c.FilledBottles, "BouteillesSoutirees", "Bouteille soutirée", result);
 
-            // RG-SP-01 : Cadence opératoire <= Cadence nominale (ligne)
+            var parms = doc.Parameters ?? new GpaoParameters();
+
+            // RG-SP-01 / RG-BG-09 : Cadence opératoire <= Cadence nominale (paramétrable dans @GAS_PARAM)
             if (c.OperatingCadence.HasValue && line.NominalCadence > 0m && c.OperatingCadence.Value > line.NominalCadence)
             {
-                result.AddError(
-                    "RG-SP-01",
-                    "CadenceOperatoire",
-                    "La cadence opératoire ne peut pas dépasser la cadence nominale de la ligne.");
+                const string msg = "La cadence opératoire ne peut pas dépasser la cadence nominale de la ligne.";
+                if (parms.BlockCadenceOverNominal)
+                    result.AddError("RG-SP-01", "CadenceOperatoire", msg);
+                else
+                    result.AddWarning("RG-BG-09", "CadenceOperatoire", msg);
             }
 
-            // RG-SP-02 : Moules et vannes plafonnés
+            // RG-SP-02 / RG-BG-10 & 11 : Moules et vannes plafonnés (paramétrable dans @GAS_PARAM)
             if (c.FunctionalMolds.HasValue && line.NominalMolds > 0 && c.FunctionalMolds.Value > line.NominalMolds)
             {
-                result.AddError(
-                    "RG-SP-02",
-                    "NbMoulesFonctionnels",
-                    $"Le nombre de moules fonctionnels ({c.FunctionalMolds.Value}) dépasse la capacité nominale de la ligne.");
+                string msg = $"Le nombre de moules fonctionnels ({c.FunctionalMolds.Value}) dépasse la capacité nominale de la ligne.";
+                if (parms.BlockMoldsValvesOverNominal)
+                    result.AddError("RG-SP-02", "NbMoulesFonctionnels", msg);
+                else
+                    result.AddWarning("RG-BG-10", "NbMoulesFonctionnels", msg);
             }
 
             if (c.FunctionalValves.HasValue && line.NominalValves > 0 && c.FunctionalValves.Value > line.NominalValves)
             {
-                result.AddError(
-                    "RG-SP-02",
-                    "NbVannesFonctionnelles",
-                    $"Le nombre de vannes fonctionnelles ({c.FunctionalValves.Value}) dépasse la capacité nominale de la ligne.");
+                string msg = $"Le nombre de vannes fonctionnelles ({c.FunctionalValves.Value}) dépasse la capacité nominale de la ligne.";
+                if (parms.BlockMoldsValvesOverNominal)
+                    result.AddError("RG-SP-02", "NbVannesFonctionnelles", msg);
+                else
+                    result.AddWarning("RG-BG-11", "NbVannesFonctionnelles", msg);
             }
 
-            // RG-SP-03 : Préformes chargées <= Préformes planifiées (OF) & Quantité selon nomenclature
+            // RG-SP-03 / RG-BG-12 : Préformes chargées (cumul des quarts <= OF, et >= Qté Contenu x nomenclature)
             if (c.LoadedPreforms.HasValue)
             {
-                if (of.PlannedPreformsQty > 0m && c.LoadedPreforms.Value > of.PlannedPreformsQty)
+                decimal cumulativeLoaded = of.AlreadyLoadedPreformsOnOrder + c.LoadedPreforms.Value;
+                if (of.PlannedPreformsQty > 0m && cumulativeLoaded > of.PlannedPreformsQty)
                 {
                     result.AddError(
                         "RG-SP-03",
                         "PreformesChargees",
-                        $"Les préformes chargées ({c.LoadedPreforms.Value}) dépassent la quantité planifiée sur l'OF ({of.PlannedPreformsQty}).");
+                        $"Les préformes chargées ({cumulativeLoaded}) dépassent la quantité prévue sur l'ordre de production ({of.PlannedPreformsQty}).");
                 }
 
                 if (of.BomPreformsForReceiptQty > 0m && c.LoadedPreforms.Value > of.BomPreformsForReceiptQty)
@@ -154,6 +200,18 @@ namespace Gaselia.Gpao.Core.Services
                         "RG-SP-03",
                         "PreformesChargees",
                         $"Les préformes chargées ({c.LoadedPreforms.Value}) dépassent la quantité autorisée par la nomenclature ({of.BomPreformsForReceiptQty}).");
+                }
+
+                if (of.BasePreformsPerUnit > 0m && doc.ContentTabQuantity > 0m)
+                {
+                    decimal minRequired = doc.ContentTabQuantity * of.BasePreformsPerUnit;
+                    if (c.LoadedPreforms.Value < minRequired)
+                    {
+                        result.AddError(
+                            "RG-BG-12",
+                            "PreformesChargees",
+                            $"Les préformes chargées ({c.LoadedPreforms.Value}) sont inférieures au minimum requis par la nomenclature ({minRequired}).");
+                    }
                 }
             }
 
@@ -219,7 +277,17 @@ namespace Gaselia.Gpao.Core.Services
                     result.AddError(
                         "RG-SP-05",
                         "TotalConformeBoutDeLigne",
-                        $"Le total conforme bout de ligne ({actualPacks} packs) dépasse le potentiel théorique ({maxTheoreticalPacks} packs).");
+                        $"Le total conforme ({actualPacks} packs) dépasse le maximum possible avec les bouteilles soutirées ({maxTheoreticalPacks} packs).");
+                }
+
+                // RG-BG-18 : Alerte si Écart de conditionnement dépasse le seuil paramétrable
+                decimal variance = Math.Abs(maxTheoreticalPacks - actualPacks);
+                if (parms.BgPackagingVarianceAlertThreshold > 0m && variance > parms.BgPackagingVarianceAlertThreshold)
+                {
+                    result.AddWarning(
+                        "RG-BG-18",
+                        "EcartConditionnement",
+                        $"L'écart de conditionnement ({maxTheoreticalPacks - actualPacks} packs) dépasse le seuil d'alerte ({parms.BgPackagingVarianceAlertThreshold} packs).");
                 }
             }
         }
@@ -312,51 +380,93 @@ namespace Gaselia.Gpao.Core.Services
         private void ValidateBg(ProductionTrackingDocument doc, ValidationResult result)
         {
             var bg = doc.Bg;
+            int packsPerPalette = ProductionCalculationService.ResolvePacksPerPalette(doc);
+            bool isNonCarbonated = string.Equals(doc.Line?.RawLineType, "EAU", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(doc.Line?.RawLineType, "JUS", StringComparison.OrdinalIgnoreCase);
 
-            // RG-SP-06 : Tous les champs de saisie de l'onglet BG doivent être remplis et > 0 (sauf Blocage Produit)
+            // Identification (RG-BG-22 à 26) — N° de Lot (RG-BG-26) n'est pas exigé avant la fenêtre de gestion des lots SAP
             if (string.IsNullOrWhiteSpace(bg.ProductionCode))
-                result.AddError("RG-SP-06", "BgCodeProduction", "Le champ « Code Production » est obligatoire.");
+                result.AddError("RG-BG-23", "BgCodeProduction", "Le champ « Code Production » est obligatoire.");
             if (string.IsNullOrWhiteSpace(bg.PreformType))
-                result.AddError("RG-SP-06", "BgTypePreforme", "Le champ « Type de préforme » est obligatoire.");
+                result.AddError("RG-BG-22", "BgTypePreforme", "Le champ « Type de préforme » est obligatoire.");
             if (string.IsNullOrWhiteSpace(bg.CapType))
-                result.AddError("RG-SP-06", "BgTypeBouchon", "Le champ « Type de bouchon » est obligatoire.");
-            if (string.IsNullOrWhiteSpace(bg.BatchNumber))
-                result.AddError("RG-SP-06", "BgNumLot", "Le champ « N° de Lot » est obligatoire.");
+                result.AddError("RG-BG-24", "BgTypeBouchon", "Le champ « Type de bouchon » est obligatoire.");
 
+            // Réalisation (RG-BG-31 à 35)
             RequireStrictlyPositive(bg.TotalPalettes, "BgTotalPalette", "Total Palette", result);
-            RequireStrictlyPositive(bg.LoosePacks, "BgPackVrac", "Pack vrac", result);
-            RequireStrictlyPositive(bg.LabSampleBottles, "BgEchantillonLabo", "Échantillon Labo (Btle)", result);
-            RequireStrictlyPositive(bg.ProductionScrapBottles, "BgRebutProduction", "Rebut production (Btle)", result);
+            RequireNonNegativeInt(bg.LoosePacks, "RG-BG-33", "BgPackVrac", "Pack vrac", result);
+            if (packsPerPalette > 0 && bg.LoosePacks.HasValue && bg.LoosePacks.Value >= packsPerPalette)
+            {
+                result.AddWarning("RG-BG-33", "BgPackVrac", $"Le nombre de packs vrac ({bg.LoosePacks.Value}) atteint ou dépasse une palette complète ({packsPerPalette} packs).");
+            }
 
+            // RG-BG-34 : Total Pack - Blocage Produit == Quantité Contenu (bloquant si Nb packs/palette paramétré)
+            if (packsPerPalette > 0)
+            {
+                decimal blocked = doc.Common.BlockedProductPacks ?? 0m;
+                decimal expectedTotalPack = doc.ContentTabQuantity + blocked;
+                if (bg.TotalPacks != expectedTotalPack)
+                {
+                    result.AddError(
+                        "RG-BG-34",
+                        "BgTotalPack",
+                        $"Le total pack ({bg.TotalPacks}) doit être égal au total conforme plus les packs bloqués ({expectedTotalPack}).");
+                }
+            }
+
+            // RG-BG-32, 35, 36, 37, 38 : Rebuts, échantillons labo et déchets acceptent 0 avec alerte à confirmer
+            RequireNonNegativeIntWithZeroWarning(bg.ProductionScrapBottles, "RG-BG-32", "BgRebutProduction", "Rebut production (Btle)", result);
+            RequireNonNegativeIntWithZeroWarning(bg.LabSampleBottles, "RG-BG-35", "BgEchantillonLabo", "Échantillon Labo (Btle)", result);
+            RequireNonNegativeDecimalWithZeroWarning(bg.ScrapPreformsKg, "RG-BG-36", "BgDechetPreformes", "Déchet Préformes (Kg)", result);
+            RequireNonNegativeDecimalWithZeroWarning(bg.ScrapCapsKg, "RG-BG-37", "BgDechetBouchons", "Déchet Bouchons (Kg)", result);
+            RequireNonNegativeDecimalWithZeroWarning(bg.ScrapEmptyBottlesKg, "RG-BG-38", "BgDechetBouteillesVides", "Déchet Bouteilles vides (Kg)", result);
+
+            // Consommation de matières premières (RG-BG-39 à 46)
             RequireStrictlyPositive(bg.ConsumedPreforms, "BgPreformeConso", "Préforme consommée (u)", result);
+            if (bg.ConsumedPreforms.HasValue && doc.Common.LoadedPreforms.HasValue && bg.ConsumedPreforms.Value > doc.Common.LoadedPreforms.Value)
+            {
+                result.AddWarning("RG-BG-39", "BgPreformeConso", $"La préforme consommée ({bg.ConsumedPreforms.Value}) dépasse la préforme chargée ({doc.Common.LoadedPreforms.Value}).");
+            }
+
             RequireStrictlyPositive(bg.ConsumedCaps, "BgBouchonConso", "Bouchon consommé (u)", result);
             RequireStrictlyPositive(bg.ConsumedLabels, "BgEtiquetteConso", "Étiquette consommée (u)", result);
             RequireStrictlyPositive(bg.FilledBeverageLiters, "BgBoissonSoutiree", "Boisson soutirée (L)", result);
-            RequireStrictlyPositive(bg.ConsumedCo2Kg, "BgCo2Conso", "CO2 consommé (Kg)", result);
+
+            // RG-BG-43 : CO2 consommé > 0 pour BG, mais 0 accepté pour EAU et JUS
+            if (isNonCarbonated)
+            {
+                RequireNonNegative(bg.ConsumedCo2Kg, "BgCo2Conso", "CO2 consommé (Kg)", result);
+            }
+            else
+            {
+                RequireStrictlyPositive(bg.ConsumedCo2Kg, "BgCo2Conso", "CO2 consommé (Kg)", result);
+            }
+
             RequireStrictlyPositive(bg.ShrinkFilmKg, "BgFilmRetractable", "Film rétractable (Kg)", result);
             RequireStrictlyPositive(bg.StretchFilmKg, "BgFilmEtirable", "Film étirable (Kg)", result);
             RequireStrictlyPositive(bg.ConsumedGlueUnits, "BgColleConso", "Colle consommée (u)", result);
-
-            RequireStrictlyPositive(bg.ScrapPreformsKg, "BgDechetPreformes", "Déchet Préformes (Kg)", result);
-            RequireStrictlyPositive(bg.ScrapCapsKg, "BgDechetBouchons", "Déchet Bouchons (Kg)", result);
-            RequireStrictlyPositive(bg.ScrapEmptyBottlesKg, "BgDechetBouteillesVides", "Déchet Bouteilles vides (Kg)", result);
         }
 
         private void ValidateSiroperie(ProductionTrackingDocument doc, ValidationResult result)
         {
             var s = doc.Siroperie;
             if (string.IsNullOrWhiteSpace(s.TankNumber))
-                result.AddError("RG-SP-06", "SiroperieTank", "Le N° de cuve est obligatoire.");
+                result.AddError("RG-SI-09", "SiroperieTank", "Le N° de cuve est obligatoire.");
             if (string.IsNullOrWhiteSpace(s.SyrupBatchNumber))
-                result.AddError("RG-SP-06", "SiroperieBatch", "Le N° de lot sirop est obligatoire.");
-            if (!s.SyrupType.HasValue)
-                result.AddError("RG-SP-06", "SiroperieType", "Le Type de sirop est obligatoire.");
+                result.AddError("RG-SI-10", "SiroperieBatch", "Le N° de lot sirop est obligatoire.");
+
+            if (s.SimpleSyrupBrix.HasValue && (s.SimpleSyrupBrix.Value < 0m || s.SimpleSyrupBrix.Value > 100m))
+                result.AddError("RG-SI-23", "SiroperieBrixSimple", "Le Brix sirop simple doit être compris entre 0 et 100 °Bx.");
+            if (s.FinishedSyrupPh.HasValue && (s.FinishedSyrupPh.Value < 0m || s.FinishedSyrupPh.Value > 14m))
+                result.AddError("RG-SI-27", "SiroperiePh", "Le pH sirop fini doit être compris entre 0 et 14.");
+            if (s.FinishedSyrupDensityKgPerL.HasValue && s.FinishedSyrupDensityKgPerL.Value <= 0m)
+                result.AddError("RG-SI-28", "SiroperieDensite", "La densité du sirop fini doit être strictement supérieure à 0.");
 
             RequireStrictlyPositive(s.FinishedSyrupBrix, "SiroperieBrixFini", "Brix sirop fini (°Bx)", result);
             RequireStrictlyPositive(s.FinishedSyrupProducedVolumeL, "SiroperieVolFini", "Volume sirop fini produit (L)", result);
             RequireStrictlyPositive(s.TransferredVolumeL, "SiroperieVolTransfere", "Volume transféré (L)", result);
             RequireNonNegative(s.TankResidualVolumeL, "SiroperieVolResiduel", "Volume résiduel cuve (L)", result);
-            RequireNonNegative(s.LossesAndPurgesL, "SiroperiePertes", "Pertes et purges (L)", result);
+            RequireNonNegativeDecimalWithZeroWarning(s.LossesAndPurgesL, "RG-SI-34", "SiroperiePertes", "Pertes et purges (L)", result);
 
             // RG-SI-23/25 : Les écarts au référentiel recette demandent confirmation.
             if (s.FinishedSyrupBrix.HasValue && doc.Item != null)
@@ -423,7 +533,14 @@ namespace Gaselia.Gpao.Core.Services
 
         private void ValidateInterferences(ProductionTrackingDocument doc, ValidationResult result)
         {
-            if (doc.Interferences == null) return;
+            if (doc.Interferences == null || doc.Interferences.Count == 0) return;
+
+            bool hasShiftBounds = doc.Common.StartTime.HasValue && doc.Common.EndTime.HasValue;
+            int shiftStartMin = hasShiftBounds ? (int)doc.Common.StartTime.Value.TotalMinutes : 0;
+            int shiftEndMin = hasShiftBounds ? (int)doc.Common.EndTime.Value.TotalMinutes : 0;
+            if (hasShiftBounds && shiftEndMin <= shiftStartMin) shiftEndMin += 1440;
+
+            var intervals = new System.Collections.Generic.List<(int Line, int Start, int End)>();
 
             for (int i = 0; i < doc.Interferences.Count; i++)
             {
@@ -444,6 +561,68 @@ namespace Gaselia.Gpao.Core.Services
                 {
                     result.AddError("RG-SP-17", $"Interference[{line}].Label", $"Interférence ligne {line} : le libellé est obligatoire.");
                 }
+
+                if (hasShiftBounds && row.DurationMinutes > 0m)
+                {
+                    int rStart = (int)row.StartTime.TotalMinutes;
+                    int rEnd = (int)row.EndTime.TotalMinutes;
+                    if (shiftEndMin > 1440 && rStart < shiftStartMin) rStart += 1440;
+                    if (rEnd <= rStart) rEnd += 1440;
+
+                    if (rStart < shiftStartMin || rEnd > shiftEndMin)
+                    {
+                        result.AddError(
+                            "RG-BG-49",
+                            $"Interference[{line}].ShiftBounds",
+                            $"L'arrêt n° {line} ({row.StartTime:hh\\:mm}–{row.EndTime:hh\\:mm}) est hors des horaires du quart ({doc.Common.StartTime.Value:hh\\:mm}–{doc.Common.EndTime.Value:hh\\:mm}).");
+                    }
+                    else
+                    {
+                        foreach (var prev in intervals)
+                        {
+                            if (rStart < prev.End && prev.Start < rEnd)
+                            {
+                                result.AddError(
+                                    "RG-BG-50",
+                                    $"Interference[{line}].Overlap",
+                                    $"L'arrêt n° {line} chevauche l'arrêt n° {prev.Line}.");
+                            }
+                        }
+                        intervals.Add((line, rStart, rEnd));
+                    }
+                }
+            }
+        }
+
+        private static void RequireNonNegativeInt(int? value, string ruleCode, string fieldName, string label, ValidationResult result)
+        {
+            if (!value.HasValue || value.Value < 0)
+            {
+                result.AddError(ruleCode, fieldName, $"Le champ « {label} » est obligatoire et ne peut pas être négatif.");
+            }
+        }
+
+        private static void RequireNonNegativeIntWithZeroWarning(int? value, string ruleCode, string fieldName, string label, ValidationResult result)
+        {
+            if (!value.HasValue || value.Value < 0)
+            {
+                result.AddError(ruleCode, fieldName, $"Le champ « {label} » est obligatoire et ne peut pas être négatif.");
+            }
+            else if (value.Value == 0)
+            {
+                result.AddWarning(ruleCode, fieldName, $"Le champ « {label} » est à 0. Confirmez-vous cette valeur ?");
+            }
+        }
+
+        private static void RequireNonNegativeDecimalWithZeroWarning(decimal? value, string ruleCode, string fieldName, string label, ValidationResult result)
+        {
+            if (!value.HasValue || value.Value < 0m)
+            {
+                result.AddError(ruleCode, fieldName, $"Le champ « {label} » est obligatoire et ne peut pas être négatif.");
+            }
+            else if (value.Value == 0m)
+            {
+                result.AddWarning(ruleCode, fieldName, $"Le champ « {label} » est à 0. Confirmez-vous cette valeur ?");
             }
         }
 

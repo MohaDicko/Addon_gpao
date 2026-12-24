@@ -173,7 +173,7 @@ namespace Gaselia.Gpao.SapAddon
             string dbName = "default";
             try { dbName = _sboApp.Company.DatabaseName ?? "default"; } catch { }
             foreach (char c in Path.GetInvalidFileNameChars()) dbName = dbName.Replace(c, '_');
-            string stampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"gpao-schema-v5-{dbName}.stamp");
+            string stampPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"gpao-schema-v6-{dbName}.stamp");
             schemaAlreadyStamped = File.Exists(stampPath);
             GpaoDiagnostics.Log($"[CONNECT] UI API connected to DB='{dbName}' in {sw.ElapsedMilliseconds}ms");
             return stampPath;

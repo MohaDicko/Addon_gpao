@@ -241,6 +241,8 @@ namespace Gaselia.Gpao.Core.Models
         public ProductionLineRef Line { get; set; } = new ProductionLineRef();
         public ProductionOrderRef ProductionOrder { get; set; } = new ProductionOrderRef();
         public ItemMasterRef Item { get; set; } = new ItemMasterRef();
+        public GpaoParameters Parameters { get; set; } = new GpaoParameters();
+        public bool DuplicateShiftDetected { get; set; }
 
         public CommonTrackingData Common { get; set; } = new CommonTrackingData();
         public Co2TrackingData Co2 { get; set; } = new Co2TrackingData();
