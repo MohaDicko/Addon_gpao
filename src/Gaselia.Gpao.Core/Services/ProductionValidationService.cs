@@ -183,7 +183,7 @@ namespace Gaselia.Gpao.Core.Services
                     result.AddWarning("RG-BG-11", "NbVannesFonctionnelles", msg);
             }
 
-            // RG-SP-03 / RG-BG-12 : Préformes chargées (cumul des quarts <= OF, et >= Qté Contenu x nomenclature)
+            // RG-SP-03 / RG-BG-12 : Préformes chargées (cumul des quarts <= OF, <= Nomenclature, >= Qté Contenu x nomenclature, + alerte taux de perte > BG_TOL_PREF_PCT)
             if (c.LoadedPreforms.HasValue)
             {
                 decimal cumulativeLoaded = of.AlreadyLoadedPreformsOnOrder + c.LoadedPreforms.Value;
@@ -201,6 +201,18 @@ namespace Gaselia.Gpao.Core.Services
                         "RG-SP-03",
                         "PreformesChargees",
                         $"Les préformes chargées ({c.LoadedPreforms.Value}) dépassent la quantité autorisée par la nomenclature ({of.BomPreformsForReceiptQty}).");
+                }
+
+                if (parms.PreformLossTolerancePercent > 0m && c.LoadedPreforms.Value > 0m && c.FilledBottles.HasValue && c.FilledBottles.Value > 0m)
+                {
+                    decimal lossPct = (c.LoadedPreforms.Value - c.FilledBottles.Value) / c.LoadedPreforms.Value * 100m;
+                    if (lossPct > parms.PreformLossTolerancePercent)
+                    {
+                        result.AddWarning(
+                            "RG-BG-12",
+                            "PreformesChargees",
+                            $"Le taux de perte préformes ({lossPct:0.##}%) dépasse la tolérance configurée ({parms.PreformLossTolerancePercent:0.##}%).");
+                    }
                 }
 
                 if (of.BasePreformsPerUnit > 0m && doc.ContentTabQuantity > 0m)
