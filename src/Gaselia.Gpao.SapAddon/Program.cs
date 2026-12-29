@@ -262,6 +262,7 @@ ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
 
             var pressFilter = filters.Add(BoEventTypes.et_ITEM_PRESSED);
             pressFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+            pressFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
 
             var comboFilter = filters.Add(BoEventTypes.et_COMBO_SELECT);
             comboFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
@@ -271,6 +272,7 @@ ORDER BY U.""TableID"", C.""AliasID"", U.""IndexID""";
 
             var validateFilter = filters.Add(BoEventTypes.et_VALIDATE);
             validateFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);
+            validateFilter.AddEx(ProductionOrderFormHandler.FormTypeEx);
 
             var dataLoadFilter = filters.Add(BoEventTypes.et_FORM_DATA_LOAD);
             dataLoadFilter.AddEx(ReceiptFromProductionFormHandler.FormTypeEx);

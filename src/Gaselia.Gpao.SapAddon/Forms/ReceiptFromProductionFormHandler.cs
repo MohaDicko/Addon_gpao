@@ -78,6 +78,10 @@ namespace Gaselia.Gpao.SapAddon.Forms
         [ThreadStatic]
         private static List<Action> _postBatchActions;
 
+        private static readonly Dictionary<(int Pane, string UdfAlias), string> _udfToItemUid =
+            new Dictionary<(int Pane, string UdfAlias), string>();
+        private readonly HashSet<string> _writingForms = new HashSet<string>();
+
         public ReceiptFromProductionFormHandler(
             Application sboApp,
             Func<Company> companyProvider,
@@ -98,6 +102,8 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         public void HandleItemEvent(string formUid, ref ItemEvent pVal, ref bool bubbleEvent)
         {
+            if (_writingForms.Contains(formUid)) return;
+
             if (pVal.EventType == BoEventTypes.et_FORM_LOAD && pVal.BeforeAction)
             {
                 GpaoDiagnostics.MarkFormLoadBefore(formUid, FormTypeEx);
@@ -1137,10 +1143,6 @@ namespace Gaselia.Gpao.SapAddon.Forms
             {
                 code = ds.GetValue("U_GAS_CHEF_EQ", 0)?.Trim() ?? string.Empty;
             }
-            else
-            {
-                ds.SetValue("U_GAS_CHEF_EQ", 0, code);
-            }
 
             if (!string.Equals(session.LastLeaderCode, code, StringComparison.OrdinalIgnoreCase))
             {
@@ -1162,7 +1164,21 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 }
             }
 
-            ds.SetValue("U_GAS_NOM_CHEF", 0, session.CachedLeaderName);
+            int targetPane = form.PaneLevel >= PaneCo2 ? form.PaneLevel : GetPaneForUnit(session.LineRef?.UnitType ?? ProductionUnitType.Aucune);
+            if (targetPane > 0 && !_writingForms.Contains(form.UniqueID))
+            {
+                _writingForms.Add(form.UniqueID);
+                form.Freeze(true);
+                try
+                {
+                    SetBoundItemValue(form, targetPane, "U_GAS_NOM_CHEF", session.CachedLeaderName);
+                }
+                finally
+                {
+                    form.Freeze(false);
+                    _writingForms.Remove(form.UniqueID);
+                }
+            }
             TryFormUpdate(form);
         }
 
@@ -1590,104 +1606,161 @@ namespace Gaselia.Gpao.SapAddon.Forms
             };
         }
 
+        private static int GetPaneForUnit(ProductionUnitType unitType) =>
+            unitType == ProductionUnitType.Co2 ? PaneCo2
+            : unitType == ProductionUnitType.Plasturgie ? PanePlasturgie
+            : unitType == ProductionUnitType.Bg ? PaneBg
+            : unitType == ProductionUnitType.Siroperie ? PaneSiroperie
+            : 0;
+
         private void WriteCalculatedFieldsToForm(Form form, ProductionTrackingDocument doc, TrsTrgResult trs)
         {
             var unitType = doc.Line?.UnitType ?? ProductionUnitType.Aucune;
-            if (unitType == ProductionUnitType.Aucune) return;
+            int targetPane = GetPaneForUnit(unitType);
+            if (targetPane <= 0) return;
+
+            EnsurePaneBuilt(form, targetPane);
+
+            if (_writingForms.Contains(form.UniqueID)) return;
+            _writingForms.Add(form.UniqueID);
 
             var ds = form.DataSources.DBDataSources.Item("OIGN");
-
-            if (!string.IsNullOrEmpty(doc.Common.TeamLeaderName))
-                SafeSetDsValue(ds, "U_GAS_NOM_CHEF", doc.Common.TeamLeaderName);
-
-            if (doc.Common.StartDate.HasValue)
-                SafeSetDsValue(ds, "U_GAS_DATE_DEB", doc.Common.StartDate.Value.ToString("yyyyMMdd"));
-            SafeSetDsValue(ds, "U_GAS_HEURE_DEB", doc.Common.StartTime.HasValue ? doc.Common.StartTime.Value.ToString(@"hh\:mm") : string.Empty);
-
-            if (doc.Common.EndDate.HasValue)
-                SafeSetDsValue(ds, "U_GAS_DATE_FIN", doc.Common.EndDate.Value.ToString("yyyyMMdd"));
-            SafeSetDsValue(ds, "U_GAS_HEURE_FIN", doc.Common.EndTime.HasValue ? doc.Common.EndTime.Value.ToString(@"hh\:mm") : string.Empty);
-
-            if (unitType == ProductionUnitType.Bg || unitType == ProductionUnitType.Conditionnement)
+            int savedPane = form.PaneLevel;
+            form.Freeze(true);
+            try
             {
-                SafeSetDsValue(ds, "U_GAS_TOT_CONF_PK", doc.Common.TotalConformEndOfLinePacks.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_ECART_PK", doc.Common.PackagingVariancePacks.ToString(CultureInfo.InvariantCulture));
-            }
+                if (savedPane != targetPane)
+                    form.PaneLevel = targetPane;
 
-            if (unitType == ProductionUnitType.Co2)
-            {
-                SafeSetDsValue(ds, "U_GAS_CO2_QTE_PRD", doc.Co2.ProducedQty.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_CO2_QTE_STK", doc.Co2.StoredQty.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_CO2_ECART", (doc.Co2.ProducedQty - doc.Co2.StoredQty).ToString(CultureInfo.InvariantCulture));
-            }
-            else if (unitType == ProductionUnitType.Plasturgie)
-            {
-                SafeSetDsValue(ds, "U_GAS_PL_NB_UNIT", doc.Plasturgie.StorageUnitCount.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_PL_QTE_PRD", doc.Plasturgie.ProducedQty.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_PL_QTE_FIN", doc.Plasturgie.EndOfProductionQty.ToString(CultureInfo.InvariantCulture));
-            }
-            else if (unitType == ProductionUnitType.Bg)
-            {
-                SafeSetDsValue(ds, "U_GAS_BG_LIGNE", doc.Bg.LineCode ?? string.Empty);
-                SafeSetDsValue(ds, "U_GAS_BG_FORMAT", doc.Bg.Format ?? string.Empty);
-                SafeSetDsValue(ds, "U_GAS_BG_JOUR", doc.Bg.DayName ?? string.Empty);
-                SafeSetDsValue(ds, "U_GAS_BG_PRODUIT", doc.Bg.ProductName ?? string.Empty);
-                if (!string.IsNullOrEmpty(doc.Bg.ProductionCode) && string.IsNullOrWhiteSpace(SafeGetDsValue(ds, "U_GAS_BG_CODE_PRD")))
-                    SafeSetDsValue(ds, "U_GAS_BG_CODE_PRD", doc.Bg.ProductionCode);
-                if (!string.IsNullOrEmpty(doc.Bg.PreformType) && string.IsNullOrWhiteSpace(SafeGetDsValue(ds, "U_GAS_BG_PREF_TYP")))
-                    SafeSetDsValue(ds, "U_GAS_BG_PREF_TYP", doc.Bg.PreformType);
-                if (!string.IsNullOrEmpty(doc.Bg.CapType) && string.IsNullOrWhiteSpace(SafeGetDsValue(ds, "U_GAS_BG_BOUC_TYP")))
-                    SafeSetDsValue(ds, "U_GAS_BG_BOUC_TYP", doc.Bg.CapType);
-                if (doc.Bg.SetCadenceBtlePerHour.HasValue)
-                    SafeSetDsValue(ds, "U_GAS_BG_CADENCE", doc.Bg.SetCadenceBtlePerHour.Value.ToString(CultureInfo.InvariantCulture));
-                if (doc.Bg.MoldCount.HasValue)
-                    SafeSetDsValue(ds, "U_GAS_BG_MOULES", doc.Bg.MoldCount.Value.ToString(CultureInfo.InvariantCulture));
-                if (doc.Bg.ValveCount.HasValue)
-                    SafeSetDsValue(ds, "U_GAS_BG_VANNES", doc.Bg.ValveCount.Value.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_BG_CONT_ML", doc.Bg.NetContentMl.ToString(CultureInfo.InvariantCulture));
-                SafeSetDsValue(ds, "U_GAS_BG_TOT_PK", doc.Bg.TotalPacks.ToString(CultureInfo.InvariantCulture));
-            }
-            else if (unitType == ProductionUnitType.Siroperie)
-            {
-                if (!string.IsNullOrEmpty(doc.Siroperie.TankNumber))
-                    SafeSetDsValue(ds, "U_GAS_SI_CUVE", doc.Siroperie.TankNumber);
-                if (!string.IsNullOrEmpty(doc.Siroperie.ProductName))
-                    SafeSetDsValue(ds, "U_GAS_SI_PRODUIT", doc.Siroperie.ProductName);
-                if (doc.Siroperie.FinishedSyrupProducedVolumeL.HasValue)
+                if (!string.IsNullOrEmpty(doc.Common.TeamLeaderName))
+                    SetBoundItemValue(form, targetPane, "U_GAS_NOM_CHEF", doc.Common.TeamLeaderName);
+
+                if (doc.Common.StartDate.HasValue)
+                    SetBoundItemValue(form, targetPane, "U_GAS_DATE_DEB", doc.Common.StartDate.Value.ToString("yyyyMMdd"));
+                SetBoundItemValue(form, targetPane, "U_GAS_HEURE_DEB", doc.Common.StartTime.HasValue ? doc.Common.StartTime.Value.ToString(@"hh\:mm") : string.Empty);
+
+                if (doc.Common.EndDate.HasValue)
+                    SetBoundItemValue(form, targetPane, "U_GAS_DATE_FIN", doc.Common.EndDate.Value.ToString("yyyyMMdd"));
+                SetBoundItemValue(form, targetPane, "U_GAS_HEURE_FIN", doc.Common.EndTime.HasValue ? doc.Common.EndTime.Value.ToString(@"hh\:mm") : string.Empty);
+
+                if (unitType == ProductionUnitType.Bg || unitType == ProductionUnitType.Conditionnement)
                 {
-                    string volStr = doc.Siroperie.FinishedSyrupProducedVolumeL.Value.ToString(CultureInfo.InvariantCulture);
-                    SafeSetDsValue(ds, "U_GAS_SI_VOL_FIN", volStr);
-                    SafeSetDsValue(ds, "U_GAS_SI_VOL_FAB", volStr);
+                    SetBoundItemValue(form, targetPane, "U_GAS_TOT_CONF_PK", doc.Common.TotalConformEndOfLinePacks.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_ECART_PK", doc.Common.PackagingVariancePacks.ToString(CultureInfo.InvariantCulture));
                 }
-            }
 
-            // TRS / TRG
-            SafeSetDsValue(ds, "U_GAS_TPS_OUV", trs.OpeningTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_NREQ", trs.NonRequiredTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_MANQ", trs.MaterialShortageTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_REQ", trs.RequiredTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_PERTE_DISP", trs.AvailabilityLossMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_MARCHE", trs.OperatingTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_NET", trs.NetTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_ARR", trs.TotalDowntimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TPS_UTILE", trs.UsefulTimeMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_PERTE_VIT", trs.OperatingLossMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_PERTE_QUAL", trs.QualityLossMin.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_QTE_PROD", trs.ProducedQuantityUnits.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_QTE_BONNE", trs.GoodQuantityUnits.ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TX_DISP", (trs.AvailabilityRate * 100m).ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TX_PERF", (trs.PerformanceRate * 100m).ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TX_QUAL", (trs.QualityRate * 100m).ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TRS", (trs.Trs * 100m).ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_TRG", (trs.Trg * 100m).ToString(CultureInfo.InvariantCulture));
-            SafeSetDsValue(ds, "U_GAS_DEBIT_BON", trs.GoodOutputRatePerHour.ToString(CultureInfo.InvariantCulture));
+                if (unitType == ProductionUnitType.Co2)
+                {
+                    SetBoundItemValue(form, targetPane, "U_GAS_CO2_QTE_PRD", doc.Co2.ProducedQty.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_CO2_QTE_STK", doc.Co2.StoredQty.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_CO2_ECART", (doc.Co2.ProducedQty - doc.Co2.StoredQty).ToString(CultureInfo.InvariantCulture));
+                }
+                else if (unitType == ProductionUnitType.Plasturgie)
+                {
+                    SetBoundItemValue(form, targetPane, "U_GAS_PL_NB_UNIT", doc.Plasturgie.StorageUnitCount.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_PL_QTE_PRD", doc.Plasturgie.ProducedQty.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_PL_QTE_FIN", doc.Plasturgie.EndOfProductionQty.ToString(CultureInfo.InvariantCulture));
+                }
+                else if (unitType == ProductionUnitType.Bg)
+                {
+                    SetBoundItemValue(form, targetPane, "U_GAS_BG_LIGNE", doc.Bg.LineCode ?? string.Empty);
+                    SetBoundItemValue(form, targetPane, "U_GAS_BG_FORMAT", doc.Bg.Format ?? string.Empty);
+                    SetBoundItemValue(form, targetPane, "U_GAS_BG_JOUR", doc.Bg.DayName ?? string.Empty);
+                    SetBoundItemValue(form, targetPane, "U_GAS_BG_PRODUIT", doc.Bg.ProductName ?? string.Empty);
+                    if (!string.IsNullOrEmpty(doc.Bg.ProductionCode) && string.IsNullOrWhiteSpace(SafeGetDsValue(ds, "U_GAS_BG_CODE_PRD")))
+                        SetBoundItemValue(form, targetPane, "U_GAS_BG_CODE_PRD", doc.Bg.ProductionCode);
+                    if (!string.IsNullOrEmpty(doc.Bg.PreformType) && string.IsNullOrWhiteSpace(SafeGetDsValue(ds, "U_GAS_BG_PREF_TYP")))
+                        SetBoundItemValue(form, targetPane, "U_GAS_BG_PREF_TYP", doc.Bg.PreformType);
+                    if (!string.IsNullOrEmpty(doc.Bg.CapType) && string.IsNullOrWhiteSpace(SafeGetDsValue(ds, "U_GAS_BG_BOUC_TYP")))
+                        SetBoundItemValue(form, targetPane, "U_GAS_BG_BOUC_TYP", doc.Bg.CapType);
+                    if (doc.Bg.SetCadenceBtlePerHour.HasValue)
+                        SetBoundItemValue(form, targetPane, "U_GAS_BG_CADENCE", doc.Bg.SetCadenceBtlePerHour.Value.ToString(CultureInfo.InvariantCulture));
+                    if (doc.Bg.MoldCount.HasValue)
+                        SetBoundItemValue(form, targetPane, "U_GAS_BG_MOULES", doc.Bg.MoldCount.Value.ToString(CultureInfo.InvariantCulture));
+                    if (doc.Bg.ValveCount.HasValue)
+                        SetBoundItemValue(form, targetPane, "U_GAS_BG_VANNES", doc.Bg.ValveCount.Value.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_BG_CONT_ML", doc.Bg.NetContentMl.ToString(CultureInfo.InvariantCulture));
+                    SetBoundItemValue(form, targetPane, "U_GAS_BG_TOT_PK", doc.Bg.TotalPacks.ToString(CultureInfo.InvariantCulture));
+                }
+                else if (unitType == ProductionUnitType.Siroperie)
+                {
+                    if (!string.IsNullOrEmpty(doc.Siroperie.TankNumber))
+                        SetBoundItemValue(form, targetPane, "U_GAS_SI_CUVE", doc.Siroperie.TankNumber);
+                    if (!string.IsNullOrEmpty(doc.Siroperie.ProductName))
+                        SetBoundItemValue(form, targetPane, "U_GAS_SI_PRODUIT", doc.Siroperie.ProductName);
+                    if (doc.Siroperie.FinishedSyrupProducedVolumeL.HasValue)
+                    {
+                        string volStr = doc.Siroperie.FinishedSyrupProducedVolumeL.Value.ToString(CultureInfo.InvariantCulture);
+                        SetBoundItemValue(form, targetPane, "U_GAS_SI_VOL_FIN", volStr);
+                        SetBoundItemValue(form, targetPane, "U_GAS_SI_VOL_FAB", volStr);
+                    }
+                }
+
+                // TRS / TRG
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_OUV", trs.OpeningTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_NREQ", trs.NonRequiredTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_MANQ", trs.MaterialShortageTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_REQ", trs.RequiredTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_PERTE_DISP", trs.AvailabilityLossMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_MARCHE", trs.OperatingTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_NET", trs.NetTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_ARR", trs.TotalDowntimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TPS_UTILE", trs.UsefulTimeMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_PERTE_VIT", trs.OperatingLossMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_PERTE_QUAL", trs.QualityLossMin.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_QTE_PROD", trs.ProducedQuantityUnits.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_QTE_BONNE", trs.GoodQuantityUnits.ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TX_DISP", (trs.AvailabilityRate * 100m).ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TX_PERF", (trs.PerformanceRate * 100m).ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TX_QUAL", (trs.QualityRate * 100m).ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TRS", (trs.Trs * 100m).ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_TRG", (trs.Trg * 100m).ToString(CultureInfo.InvariantCulture));
+                SetBoundItemValue(form, targetPane, "U_GAS_DEBIT_BON", trs.GoodOutputRatePerHour.ToString(CultureInfo.InvariantCulture));
+
+                if (form.PaneLevel != savedPane)
+                    form.PaneLevel = savedPane;
+            }
+            finally
+            {
+                form.Freeze(false);
+                _writingForms.Remove(form.UniqueID);
+            }
 
             TryFormUpdate(form);
         }
 
-        private static void SafeSetDsValue(DBDataSource ds, string field, string value)
+        private static void SetBoundItemValue(Form form, int pane, string udfAlias, string value)
         {
-            try { ds.SetValue(field, 0, value ?? string.Empty); }
+            if (!_udfToItemUid.TryGetValue((pane, udfAlias), out string itemUid)) return;
+            try
+            {
+                var item = form.Items.Item(itemUid);
+                string newVal = value ?? string.Empty;
+                if (item.Type == BoFormItemTypes.it_EDIT)
+                {
+                    var edit = (EditText)item.Specific;
+                    if (string.Equals(edit.Value ?? string.Empty, newVal, StringComparison.Ordinal))
+                        return;
+
+                    bool wasEnabled = item.Enabled;
+                    if (!wasEnabled) item.Enabled = true;
+                    try { edit.Value = newVal; }
+                    finally { if (!wasEnabled) try { item.Enabled = false; } catch { } }
+                }
+                else if (item.Type == BoFormItemTypes.it_COMBO_BOX && !string.IsNullOrEmpty(newVal))
+                {
+                    var combo = (ComboBox)item.Specific;
+                    string current = combo.Selected?.Value ?? string.Empty;
+                    if (string.Equals(current, newVal, StringComparison.OrdinalIgnoreCase))
+                        return;
+
+                    bool wasEnabled = item.Enabled;
+                    if (!wasEnabled) item.Enabled = true;
+                    try { combo.Select(newVal, BoSearchKey.psk_ByValue); }
+                    catch { }
+                    finally { if (!wasEnabled) try { item.Enabled = false; } catch { } }
+                }
+            }
             catch { }
         }
 
@@ -1824,6 +1897,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int top,
             bool readOnly = false)
         {
+            _udfToItemUid[(pane, udfAlias)] = txtUid;
             if (_batchItemsXml != null)
             {
                 if (createMissing)
@@ -1886,6 +1960,7 @@ namespace Gaselia.Gpao.SapAddon.Forms
             int left,
             int top)
         {
+            _udfToItemUid[(pane, udfAlias)] = cmbUid;
             if (_batchItemsXml != null)
             {
                 if (createMissing)

@@ -75,6 +75,90 @@ namespace Gaselia.Gpao.SapAddon.Forms
                 sw.Stop();
                 GpaoDiagnostics.Log($"[OWOR 65211 RESIZE] form={formUid} applied={didWork} in {sw.ElapsedMilliseconds}ms");
             }
+            else if (pVal.EventType == BoEventTypes.et_VALIDATE && pVal.BeforeAction &&
+                     (pVal.ItemUID == "txtHOuv" || pVal.ItemUID == "txtHFin"))
+            {
+                var form = _sboApp.Forms.Item(formUid);
+                string label = pVal.ItemUID == "txtHOuv" ? "Heure d'ouverture" : "Heure de fin";
+                if (!ValidateAndNormalizeTimeEdit(form, pVal.ItemUID, label))
+                {
+                    bubbleEvent = false;
+                }
+            }
+            else if (pVal.EventType == BoEventTypes.et_ITEM_PRESSED && pVal.BeforeAction && pVal.ItemUID == "1")
+            {
+                var form = _sboApp.Forms.Item(formUid);
+                if (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE)
+                {
+                    if (!ValidateAndNormalizeTimeEdit(form, "txtHOuv", "Heure d'ouverture") ||
+                        !ValidateAndNormalizeTimeEdit(form, "txtHFin", "Heure de fin"))
+                    {
+                        bubbleEvent = false;
+                    }
+                }
+            }
+        }
+
+        private bool ValidateAndNormalizeTimeEdit(Form form, string itemUid, string label)
+        {
+            if (!ItemExists(form, itemUid)) return true;
+            try
+            {
+                var edit = (EditText)form.Items.Item(itemUid).Specific;
+                string raw = edit.Value?.Trim() ?? string.Empty;
+                if (string.IsNullOrEmpty(raw)) return true;
+
+                if (TryNormalizeTimeHHmm(raw, out string normalized))
+                {
+                    if (!string.Equals(raw, normalized, StringComparison.Ordinal))
+                    {
+                        edit.Value = normalized;
+                    }
+                    return true;
+                }
+
+                _sboApp.StatusBar.SetText(
+                    $"[GPAO] {label} invalide (« {raw} »). Format attendu : HH:mm (00:00 à 23:59, ex. 07:00).",
+                    BoMessageTime.bmt_Medium,
+                    BoStatusBarMessageType.smt_Error);
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        public static bool TryNormalizeTimeHHmm(string raw, out string normalized)
+        {
+            normalized = string.Empty;
+            if (string.IsNullOrWhiteSpace(raw)) return true;
+
+            string s = raw.Trim().Replace('h', ':').Replace('H', ':');
+            int hours, minutes;
+
+            if (s.Contains(":"))
+            {
+                var parts = s.Split(':');
+                if (parts.Length != 2) return false;
+                if (!int.TryParse(parts[0], out hours) || !int.TryParse(parts[1], out minutes)) return false;
+            }
+            else if (s.Length == 4 && int.TryParse(s.Substring(0, 2), out hours) && int.TryParse(s.Substring(2, 2), out minutes))
+            {
+                // ex: 0730 -> 07:30
+            }
+            else if (s.Length == 3 && int.TryParse(s.Substring(0, 1), out hours) && int.TryParse(s.Substring(1, 2), out minutes))
+            {
+                // ex: 730 -> 07:30
+            }
+            else
+            {
+                return false;
+            }
+
+            if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return false;
+            normalized = $"{hours:00}:{minutes:00}";
+            return true;
         }
 
         private void ApplyOrderCustomizations(Form form, out string detailTiming)

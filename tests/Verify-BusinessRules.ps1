@@ -155,7 +155,7 @@ namespace SAPbouiCOM
     public interface Button { string Caption { get; set; } }
     public interface Folder { string Caption { get; set; } void GroupWith(string UID); void Select(); }
     public interface EditText { string Value { get; set; } DataBind DataBind { get; } }
-    public interface ComboBox { ValidValues ValidValues { get; } ValidValue Selected { get; } DataBind DataBind { get; } }
+    public interface ComboBox { ValidValues ValidValues { get; } ValidValue Selected { get; } DataBind DataBind { get; } void Select(object Index, BoSearchKey SearchKey); }
     public interface ValidValues { int Count { get; } ValidValue Add(string Value, string Description); void Remove(object Index, BoSearchKey SearchKey); }
     public interface ValidValue { string Value { get; } string Description { get; } }
     public interface Matrix { int RowCount { get; } Columns Columns { get; } void FlushToDataSource(); void AddRow(int RowCount = 1, int Position = -1); void Clear(); }
