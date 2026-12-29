@@ -753,5 +753,140 @@ namespace Gaselia.Gpao.Core.Services
                 result.AddError("RG-SI-32", fieldName, $"Le champ « {label} » est obligatoire et ne peut pas être négatif.");
             }
         }
+
+        /// <summary>
+        /// Contrôle léger exécuté immédiatement à la sortie d'un champ (et_LOST_FOCUS) pour avertir
+        /// l'opérateur sans bloquer la saisie ; le contrôle bloquant complet reste exécuté sur Créer.
+        /// </summary>
+        public ValidationError GetFieldExitWarning(ProductionTrackingDocument doc, string itemUid)
+        {
+            if (doc == null || string.IsNullOrEmpty(itemUid)) return null;
+            var line = doc.Line ?? new ProductionLineRef();
+            var of = doc.ProductionOrder ?? new ProductionOrderRef();
+            var c = doc.Common ?? new CommonTrackingData();
+            var parms = doc.Parameters ?? new GpaoParameters();
+
+            switch (itemUid)
+            {
+                case "tBgCadO":
+                    if (c.OperatingCadence.HasValue && line.NominalCadence > 0m && c.OperatingCadence.Value > line.NominalCadence)
+                        return new ValidationError("RG-SP-01", "CadenceOperatoire", $"Cadence opératoire ({c.OperatingCadence.Value}) > cadence nominale de la ligne ({line.NominalCadence}).");
+                    break;
+
+                case "tBgMoulF":
+                    if (c.FunctionalMolds.HasValue && line.NominalMolds > 0 && c.FunctionalMolds.Value > line.NominalMolds)
+                        return new ValidationError("RG-SP-02", "NbMoulesFonctionnels", $"Nb moules fonctionnels ({c.FunctionalMolds.Value}) > capacité nominale de la ligne ({line.NominalMolds}).");
+                    break;
+
+                case "tBgVanF":
+                    if (c.FunctionalValves.HasValue && line.NominalValves > 0 && c.FunctionalValves.Value > line.NominalValves)
+                        return new ValidationError("RG-SP-02", "NbVannesFonctionnelles", $"Nb vannes fonctionnelles ({c.FunctionalValves.Value}) > capacité nominale de la ligne ({line.NominalValves}).");
+                    break;
+
+                case "tBgPrfCh":
+                    if (c.LoadedPreforms.HasValue)
+                    {
+                        decimal cumul = of.AlreadyLoadedPreformsOnOrder + c.LoadedPreforms.Value;
+                        if (of.PlannedPreformsQty > 0m && cumul > of.PlannedPreformsQty)
+                            return new ValidationError("RG-SP-03", "PreformesChargees", $"Préformes chargées ({cumul}) > quantité prévue sur l'OF ({of.PlannedPreformsQty}).");
+                        if (of.BomPreformsForReceiptQty > 0m && c.LoadedPreforms.Value > of.BomPreformsForReceiptQty)
+                            return new ValidationError("RG-SP-03", "PreformesChargees", $"Préformes chargées ({c.LoadedPreforms.Value}) > plafond nomenclature ({of.BomPreformsForReceiptQty}).");
+                        if (c.BlownPreforms.HasValue && c.BlownPreforms.Value > 0m && c.LoadedPreforms.Value <= c.BlownPreforms.Value)
+                            return new ValidationError("RG-SP-04a", "PreformesChargees", $"Préformes chargées ({c.LoadedPreforms.Value}) doit être strictement supérieur à Préformes soufflées ({c.BlownPreforms.Value}).");
+                    }
+                    break;
+
+                case "tBgPrfSf":
+                    if (c.BlownPreforms.HasValue && c.BlownPreforms.Value > 0m)
+                    {
+                        if (c.LoadedPreforms.HasValue && c.LoadedPreforms.Value > 0m && c.BlownPreforms.Value >= c.LoadedPreforms.Value)
+                            return new ValidationError("RG-SP-04a", "PreformesSoufflees", $"Préformes soufflées ({c.BlownPreforms.Value}) doit être inférieur à Préformes chargées ({c.LoadedPreforms.Value}).");
+                        if (c.MeterConsumedPreforms.HasValue && c.MeterConsumedPreforms.Value > 0m && c.BlownPreforms.Value <= c.MeterConsumedPreforms.Value)
+                            return new ValidationError("RG-SP-04c", "PreformesSoufflees", $"Préformes soufflées ({c.BlownPreforms.Value}) doit être supérieur à Préformes conso. compteur ({c.MeterConsumedPreforms.Value}).");
+                    }
+                    break;
+
+                case "tBgPrfCn":
+                    if (c.MeterConsumedPreforms.HasValue && c.MeterConsumedPreforms.Value > 0m)
+                    {
+                        if (c.BlownPreforms.HasValue && c.BlownPreforms.Value > 0m && c.MeterConsumedPreforms.Value >= c.BlownPreforms.Value)
+                            return new ValidationError("RG-SP-04c", "PreformesConsoCompteur", $"Préformes conso. compteur ({c.MeterConsumedPreforms.Value}) doit être inférieur à Préformes soufflées ({c.BlownPreforms.Value}).");
+                        if (c.FilledBottles.HasValue && c.FilledBottles.Value > 0m && c.MeterConsumedPreforms.Value <= c.FilledBottles.Value)
+                            return new ValidationError("RG-SP-04d", "PreformesConsoCompteur", $"Préformes conso. compteur ({c.MeterConsumedPreforms.Value}) doit être supérieur à Bouteilles soutirées ({c.FilledBottles.Value}).");
+                    }
+                    break;
+
+                case "tBgBtlS":
+                    if (c.FilledBottles.HasValue && c.FilledBottles.Value > 0m)
+                    {
+                        if (c.MeterConsumedPreforms.HasValue && c.MeterConsumedPreforms.Value > 0m && c.FilledBottles.Value >= c.MeterConsumedPreforms.Value)
+                            return new ValidationError("RG-SP-04d", "BouteillesSoutirees", $"Bouteilles soutirées ({c.FilledBottles.Value}) doit être inférieur à Préformes conso. compteur ({c.MeterConsumedPreforms.Value}).");
+                        int bpp = ProductionCalculationService.ResolveBottlesPerPack(doc);
+                        if (bpp > 0)
+                        {
+                            decimal maxPacks = Math.Floor(c.FilledBottles.Value / bpp);
+                            if (doc.ContentTabQuantity > maxPacks)
+                                return new ValidationError("RG-SP-05", "TotalConformeBoutDeLigne", $"Total conforme ({doc.ContentTabQuantity} packs) > maximum possible avec les bouteilles soutirées ({maxPacks} packs).");
+                            decimal diff = Math.Abs(maxPacks - doc.ContentTabQuantity);
+                            if (parms.BgPackagingVarianceAlertThreshold > 0m && diff > parms.BgPackagingVarianceAlertThreshold)
+                                return new ValidationError("RG-BG-18", "EcartConditionnement", $"Écart de conditionnement ({maxPacks - doc.ContentTabQuantity} packs) > seuil d'alerte ({parms.BgPackagingVarianceAlertThreshold} packs).");
+                        }
+                    }
+                    break;
+
+                case "tBgBlcP":
+                case "tBgPal":
+                case "tBgVrac":
+                    if (c.BlockedProductPacks.HasValue && c.BlockedProductPacks.Value < 0m)
+                        return new ValidationError("RG-SP-06", "BlocageProduitPack", "Blocage Produit (Pack) ne peut pas être négatif.");
+                    int ppp = ProductionCalculationService.ResolvePacksPerPalette(doc);
+                    if (ppp > 0 && doc.Bg != null)
+                    {
+                        int totalPacks = ((doc.Bg.TotalPalettes ?? 0) * ppp) + (doc.Bg.LoosePacks ?? 0);
+                        decimal expected = doc.ContentTabQuantity + (c.BlockedProductPacks ?? 0m);
+                        if (totalPacks > 0 && totalPacks != expected)
+                            return new ValidationError("RG-BG-34", "BgTotalPack", $"Total Pack ({totalPacks}) différent de Total Conforme + Blocage ({expected}).");
+                    }
+                    break;
+
+                case "tCo2Fin":
+                    if (doc.Co2 != null && doc.Co2.StartProductionQty.HasValue && doc.Co2.EndProductionQty.HasValue)
+                    {
+                        if (doc.Co2.EndProductionQty.Value <= doc.Co2.StartProductionQty.Value)
+                            return new ValidationError("RG-SP-12", "Co2EndQty", "Quantité fin production CO₂ doit être supérieure à Quantité début.");
+                        decimal prod = doc.Co2.EndProductionQty.Value - doc.Co2.StartProductionQty.Value;
+                        if (doc.ContentTabQuantity > prod)
+                            return new ValidationError("RG-SP-12", "Co2StoredQty", $"Quantité stockée ({doc.ContentTabQuantity}) > Quantité produite ({prod}).");
+                    }
+                    break;
+
+                case "tPlCad":
+                    if (doc.Plasturgie?.OperatingCadence.HasValue == true && line.NominalCadence > 0m && doc.Plasturgie.OperatingCadence.Value > line.NominalCadence)
+                        return new ValidationError("RG-SP-13", "PlasturgieCadence", $"Cadence opératoire ({doc.Plasturgie.OperatingCadence.Value}) > cadence nominale ({line.NominalCadence}).");
+                    break;
+
+                case "tPlCptF":
+                    if (doc.Plasturgie?.StartCounter.HasValue == true && doc.Plasturgie?.EndCounter.HasValue == true && doc.Plasturgie.EndCounter.Value <= doc.Plasturgie.StartCounter.Value)
+                        return new ValidationError("RG-SP-13", "PlasturgieEndCounter", "Le compteur fin doit être strictement supérieur au compteur début.");
+                    break;
+
+                case "tSiVolT":
+                    if (doc.Siroperie?.TransferredVolumeL.HasValue == true && doc.Siroperie?.FinishedSyrupProducedVolumeL.HasValue == true &&
+                        doc.Siroperie.TransferredVolumeL.Value > doc.Siroperie.FinishedSyrupProducedVolumeL.Value)
+                        return new ValidationError("RG-SP-16", "SiroperieVolTransfere", $"Volume transféré ({doc.Siroperie.TransferredVolumeL.Value} L) > volume sirop fini ({doc.Siroperie.FinishedSyrupProducedVolumeL.Value} L).");
+                    break;
+
+                case "tSiBrxF":
+                    if (doc.Siroperie?.FinishedSyrupBrix.HasValue == true && doc.Item != null)
+                    {
+                        if ((doc.Item.TargetBrixMin.HasValue && doc.Siroperie.FinishedSyrupBrix.Value < doc.Item.TargetBrixMin.Value) ||
+                            (doc.Item.TargetBrixMax.HasValue && doc.Siroperie.FinishedSyrupBrix.Value > doc.Item.TargetBrixMax.Value))
+                            return new ValidationError("RG-SI-25", "SiroperieBrixFini", $"Brix sirop fini ({doc.Siroperie.FinishedSyrupBrix.Value} °Bx) hors plage cible.");
+                    }
+                    break;
+            }
+
+            return null;
+        }
     }
 }

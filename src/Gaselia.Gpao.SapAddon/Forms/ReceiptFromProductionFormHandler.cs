@@ -196,6 +196,25 @@ namespace Gaselia.Gpao.SapAddon.Forms
                     // Vérifier en <0.5ms si un OF ou une quantité Contenus vient d'être renseigné
                     SyncReferentialsAndVisibility(form, forceReload: false);
                 }
+
+                if (pVal.EventType == BoEventTypes.et_LOST_FOCUS &&
+                    (form.Mode == BoFormMode.fm_ADD_MODE || form.Mode == BoFormMode.fm_UPDATE_MODE) &&
+                    IsFieldExitWarningItem(pVal.ItemUID))
+                {
+                    var doc = ReadDocumentFromForm(form);
+                    var warn = _validationService.GetFieldExitWarning(doc, pVal.ItemUID);
+                    if (warn != null)
+                    {
+                        try
+                        {
+                            _sboApp.StatusBar.SetText(
+                                $"[GPAO - {warn.RuleCode}] Attention : {warn.Message}",
+                                BoMessageTime.bmt_Medium,
+                                BoStatusBarMessageType.smt_Warning);
+                        }
+                        catch { }
+                    }
+                }
             }
 
             // Validation bloquante sur clic bouton Créer / OK (ItemUID = "1")
@@ -1780,6 +1799,13 @@ namespace Gaselia.Gpao.SapAddon.Forms
 
         private static bool IsInterferenceMatrix(string itemUid) =>
             itemUid == "mIntCo2" || itemUid == "mIntPl" || itemUid == "mIntBg" || itemUid == "mIntSir";
+
+        private static bool IsFieldExitWarningItem(string itemUid) =>
+            itemUid == "tBgCadO" || itemUid == "tBgMoulF" || itemUid == "tBgVanF" ||
+            itemUid == "tBgPrfCh" || itemUid == "tBgPrfSf" || itemUid == "tBgPrfCn" ||
+            itemUid == "tBgBtlS" || itemUid == "tBgBlcP" || itemUid == "tBgPal" || itemUid == "tBgVrac" ||
+            itemUid == "tCo2Fin" || itemUid == "tPlCad" || itemUid == "tPlCptF" ||
+            itemUid == "tSiVolT" || itemUid == "tSiBrxF";
 
         private static bool IsRecalculationTriggerItem(string itemUid) =>
             itemUid == "13" || itemUid == "9" || itemUid == "10" || itemUid == "38" || itemUid == "46" ||

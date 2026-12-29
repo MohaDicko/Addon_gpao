@@ -332,5 +332,28 @@ namespace Gaselia.Gpao.Tests
             Assert.False(sir.ShowCommonTab);
             Assert.False(sir.ShowBgTab);
         }
+
+        [Fact]
+        public void FieldExitWarnings_FireImmediatelyOnInvalidThresholds()
+        {
+            var doc = CreateBaseBgDoc();
+            doc.Common.OperatingCadence = 40000m; // > 36000
+            Assert.Equal("RG-SP-01", _validator.GetFieldExitWarning(doc, "tBgCadO")?.RuleCode);
+
+            doc.Common.FunctionalMolds = 25; // > 18
+            Assert.Equal("RG-SP-02", _validator.GetFieldExitWarning(doc, "tBgMoulF")?.RuleCode);
+
+            doc.Common.FunctionalValves = 150; // > 110
+            Assert.Equal("RG-SP-02", _validator.GetFieldExitWarning(doc, "tBgVanF")?.RuleCode);
+
+            doc.Common.BlownPreforms = 170000m; // >= LoadedPreforms (165000)
+            Assert.Equal("RG-SP-04a", _validator.GetFieldExitWarning(doc, "tBgPrfSf")?.RuleCode);
+
+            // Valeurs valides -> aucun avertissement
+            var validDoc = CreateBaseBgDoc();
+            Assert.True(_validator.GetFieldExitWarning(validDoc, "tBgCadO") == null);
+            Assert.True(_validator.GetFieldExitWarning(validDoc, "tBgMoulF") == null);
+            Assert.True(_validator.GetFieldExitWarning(validDoc, "tBgVanF") == null);
+        }
     }
 }
